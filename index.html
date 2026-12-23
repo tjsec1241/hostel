@@ -31,24 +31,31 @@ img.t{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:m
 .stats{display:flex;gap:10px;margin:10px 0}.stats div{flex:1;text-align:center;border:1px solid var(--bd);border-radius:10px;padding:8px}
 .stats b{display:block;font-size:20px}
 a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
+.hero{width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:12px;display:block}
+.gal{display:flex;gap:10px;margin-top:16px}.gal figure{flex:1;margin:0}
+.gal img{width:100%;height:100px;object-fit:cover;border-radius:10px;display:block}
+.gal figcaption{font-size:12px;color:var(--mu);text-align:center;margin-top:4px}
 </style>
 </head>
 <body>
 <main>
 <header><h1>TJSEC Hostel Attendance</h1><div><span id="who" class="mu"></span> <button id="out" class="hide">Log out</button></div></header>
 
+<img id="hero" class="hero" src="college.jpg" alt="T.J.S. Engineering College" onerror="this.style.display='none'">
 <section id="A" class="card">
   <h2 id="at">Log in</h2>
   <div id="su" class="hide">
-    <label class="mu">Full name</label><input id="nm">
+    <p class="mu">Students: enter the roll number the warden registered, your email, and choose your own password. Your name and room come from the warden’s list.</p>
+    <label class="mu">Full name (warden only)</label><input id="nm">
     <div class="row"><div><label class="mu">Roll no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
     <label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select>
   </div>
   <label class="mu">Email</label><input id="em" type="email" autocomplete="username">
   <label class="mu">Password (min 6 characters)</label><input id="pw" type="password" autocomplete="current-password">
   <button id="go" class="p">Log in</button>
-  <p class="mu">Or <a class="sw" id="sw">create an account</a></p>
+  <p class="mu">First time? <a class="sw" id="sw">Activate your account</a></p>
   <div id="am"></div>
+  <div class="gal"><figure><img src="boys-hostel.jpg" alt="Boys hostel" onerror="this.style.display='none'"><figcaption>Boys Hostel</figcaption></figure><figure><img src="girls-hostel.jpg" alt="Girls hostel" onerror="this.style.display='none'"><figcaption>Girls Hostel</figcaption></figure></div>
 </section>
 
 <section id="S" class="hide">
@@ -58,10 +65,18 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div class="row" style="margin-top:8px"><button id="cb">Start camera</button><button id="en">Enroll / update my face</button></div>
   </div>
   <div class="card"><h2>Mark attendance</h2><button id="mk" class="p">Verify location &amp; face</button><div id="sm"></div></div>
+  <div class="card"><h2>Gate pass request</h2>
+    <div class="row"><div><label class="mu">Type</label><select id="pt"><option value="Outing">Outing</option><option value="Going home">Going home</option></select></div><div><label class="mu">Destination</label><input id="pd"></div></div>
+    <div class="row"><div><label class="mu">Leaving</label><input id="pf" type="datetime-local"></div><div><label class="mu">Returning</label><input id="pr" type="datetime-local"></div></div>
+    <label class="mu">Reason</label><input id="pz">
+    <button id="pb" class="p">Send request to warden</button><div id="pm"></div>
+    <h2 style="margin-top:16px">My requests</h2><div id="pl" class="mu">No requests yet.</div>
+  </div>
   <div class="card"><h2>Notices from the warden</h2><div id="sn" class="mu">No notices yet.</div></div>
 </section>
 
 <section id="W" class="hide">
+  <div class="card"><h2>Gate pass requests</h2><div id="wp" class="mu">No requests yet.</div></div>
   <div class="card"><h2>Settings (apply to all students)</h2>
     <div class="row"><div><label class="mu">Latitude</label><input id="la"></div><div><label class="mu">Longitude</label><input id="lo"></div><div><label class="mu">Radius (m)</label><input id="ra" type="number"></div></div>
     <div class="row"><div><label class="mu">Roll-call start</label><input id="ts" type="time"></div><div><label class="mu">Roll-call end</label><input id="te" type="time"></div><div><label class="mu">Time restriction</label><select id="tw"><option value="on">On</option><option value="off">Off (always open)</option></select></div><div><label class="mu">Face threshold</label><input id="th" type="number" step="0.05"></div></div>
@@ -109,14 +124,14 @@ var me=null,cfg=null,stream=null,busy=false,mode="in",unsub=null,ST=[],RC={};
 var DEF={lat:null,lng:null,radius:100,th:0.6,cs:1200,ce:1260,win:"on"};
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-function show(id){["A","S","W"].forEach(function(x){$(x).classList.toggle("hide",x!==id)});$("out").classList.toggle("hide",id==="A")}
+function show(id){["A","S","W"].forEach(function(x){$(x).classList.toggle("hide",x!==id)});$("out").classList.toggle("hide",id==="A");$("hero").classList.toggle("hide",id!=="A")}
 function say(el,t,c){el.innerHTML='<div class="msg '+(c||"")+'">'+t+'</div>'}
 function t2m(t){var p=(t||"0:0").split(":");return +p[0]*60+ +p[1]}
 function m2t(m){return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")}
 function fmt(m){var h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")+(h<12?" AM":" PM")}
 
 // ---------- auth ----------
-$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Create account";$("go").textContent=mode==="in"?"Log in":"Sign up";$("sw").textContent=mode==="in"?"create an account":"log in instead"};
+$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in"};
 $("go").onclick=async function(){
   var e=$("em").value.trim(),p=$("pw").value,created=null;$("am").innerHTML="";
   try{
@@ -142,7 +157,7 @@ $("go").onclick=async function(){
     say($("am"),esc(x.code==="permission-denied"?"Not allowed. Students must use the roll number the warden added. A warden account already exists.":x.message),"no");
   }
 };
-$("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();if(nu)nu();if(ru)ru();auth.signOut()};
+$("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();if(nu)nu();if(ru)ru();if(pu)pu();auth.signOut()};
 auth.onAuthStateChanged(function(u){if(busy)return;if(!u){me=null;show("A");$("who").textContent="";return}route(u)});
 async function route(u){
   try{
@@ -188,7 +203,7 @@ function upd(){
   w.textContent=(o?"Roll-call is OPEN. ":"Roll-call is CLOSED. ")+(cfg.win==="off"?"No time limit set.":"Open from "+fmt(cfg.cs)+" to "+fmt(cfg.ce)+".");
   $("mk").disabled=!o;
 }
-function sInit(){upd();notices();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
+function sInit(){upd();notices();passes();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
 $("cb").onclick=function(){cam().catch(function(){})};
 $("en").onclick=function(){
   cam().then(function(){setTimeout(async function(){
@@ -216,7 +231,7 @@ $("mk").onclick=async function(){
 };
 
 // ---------- warden ----------
-async function wInit(){notices();roster();
+async function wInit(){notices();roster();passes();
   $("la").value=cfg.lat==null?"":cfg.lat;$("lo").value=cfg.lng==null?"":cfg.lng;$("ra").value=cfg.radius;$("th").value=cfg.th;
   $("ts").value=m2t(cfg.cs);$("te").value=m2t(cfg.ce);$("tw").value=cfg.win;$("dt").value=today();
   try{var s=await db.collection("users").where("role","==","student").get();ST=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});ST.sort(function(a,b){return a.name.localeCompare(b.name)})}catch(x){$("wm").textContent=x.message}
@@ -262,6 +277,42 @@ $("np").onclick=async function(){
   try{await db.collection("notices").add({title:t,body:b,by:me.name,ts:firebase.firestore.FieldValue.serverTimestamp()});$("nt").value=$("nb").value="";$("nm2").textContent="Notice published to all students."}catch(x){$("nm2").textContent=x.message}
 };
 $("wn").onclick=async function(e){var n=e.target.getAttribute&&e.target.getAttribute("data-n");if(n&&confirm("Delete this notice?")){try{await db.collection("notices").doc(n).delete()}catch(x){$("nm2").textContent=x.message}}};
+
+// ---------- gate passes ----------
+var pu=null;
+function fd(v){return v?new Date(v).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"-"}
+function pcard(p,w){
+  var c=p.status==="approved"?"ok":p.status==="rejected"?"no":"";
+  return"<div class='msg'><b>"+esc(p.type)+"</b> <span class='pill "+c+"'>"+esc(p.status.toUpperCase())+"</span>"
+   +(w?"<div>"+esc(p.name)+" ("+esc(p.roll)+"), room "+esc(p.room||"-")+"</div>":"")
+   +"<div>Destination: "+esc(p.dest)+"</div><div>Leaving: "+fd(p.from)+"</div><div>Returning: "+fd(p.to)+"</div><div>Reason: "+esc(p.reason)+"</div>"
+   +(p.remark?"<div><b>Warden’s remark:</b> "+esc(p.remark)+"</div>":"")
+   +(w&&p.status==="pending"?"<div class='row' style='margin-top:8px'><button class='p' data-a='approved' data-p='"+p.id+"'>Approve</button><button data-a='rejected' data-p='"+p.id+"'>Reject</button></div>":"")
+   +(!w&&p.status==="pending"?"<button data-c='"+p.id+"' style='margin-top:8px'>Cancel request</button>":"")+"</div>";
+}
+function passes(){
+  if(pu)pu();var w=me.role==="warden",q=db.collection("passes");
+  q=w?q.orderBy("ts","desc").limit(60):q.where("uid","==",me.uid);
+  pu=q.onSnapshot(function(s){
+    var a=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});
+    a.sort(function(x,y){return (y.ts?y.ts.seconds:9e9)-(x.ts?x.ts.seconds:9e9)});
+    if(w)a.sort(function(x,y){return (x.status==="pending"?0:1)-(y.status==="pending"?0:1)});
+    $(w?"wp":"pl").innerHTML=a.map(function(p){return pcard(p,w)}).join("")||"<span class='mu'>No requests yet.</span>";
+  },function(x){$(w?"wp":"pl").textContent=x.message});
+}
+$("pb").onclick=async function(){
+  var d=$("pd").value.trim(),f=$("pf").value,r=$("pr").value,z=$("pz").value.trim(),o=$("pm");
+  if(!d||!f||!r||!z){say(o,"Please fill all the fields.","no");return}
+  if(new Date(r)<=new Date(f)){say(o,"Return time must be after the leaving time.","no");return}
+  try{await db.collection("passes").add({uid:me.uid,name:me.name,roll:me.roll,room:me.room||"",type:$("pt").value,dest:d,from:f,to:r,reason:z,status:"pending",remark:"",ts:firebase.firestore.FieldValue.serverTimestamp()});
+    $("pd").value=$("pf").value=$("pr").value=$("pz").value="";say(o,"Request sent to the warden.","ok")}catch(x){say(o,esc(x.message),"no")}
+};
+$("pl").onclick=async function(e){var c=e.target.getAttribute&&e.target.getAttribute("data-c");if(c&&confirm("Cancel this request?")){try{await db.collection("passes").doc(c).delete()}catch(x){say($("pm"),esc(x.message),"no")}}};
+$("wp").onclick=async function(e){
+  var a=e.target.getAttribute&&e.target.getAttribute("data-a"),id=e.target.getAttribute&&e.target.getAttribute("data-p");if(!a||!id)return;
+  var rm=prompt((a==="approved"?"Approve":"Reject")+" this request. Remark for the student (optional):");if(rm===null)return;
+  try{await db.collection("passes").doc(id).update({status:a,remark:rm.trim(),by:me.name,decided:firebase.firestore.FieldValue.serverTimestamp()})}catch(x){alert(x.message)}
+};
 
 // ---------- student list ----------
 function roster(){
