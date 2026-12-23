@@ -17,7 +17,7 @@ button,input,select{font:inherit;color:var(--tx)}
 button{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 14px;cursor:pointer}
 button.p{background:var(--ac);border-color:var(--ac);color:#fff}
 button:disabled{opacity:.5;cursor:not-allowed}
-input,select{width:100%;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:9px;margin:4px 0 10px}
+input,select,textarea{font:inherit;color:var(--tx);width:100%;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:9px;margin:4px 0 10px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:120px}
 video{width:100%;max-height:250px;background:#000;border-radius:10px;transform:scaleX(-1)}
@@ -37,7 +37,7 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <main>
 <header><h1>TJSEC Hostel Attendance</h1><div><span id="who" class="mu"></span> <button id="out" class="hide">Log out</button></div></header>
 
-<section id="A" class="card hide">
+<section id="A" class="card">
   <h2 id="at">Log in</h2>
   <div id="su" class="hide">
     <label class="mu">Full name</label><input id="nm">
@@ -58,6 +58,7 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div class="row" style="margin-top:8px"><button id="cb">Start camera</button><button id="en">Enroll / update my face</button></div>
   </div>
   <div class="card"><h2>Mark attendance</h2><button id="mk" class="p">Verify location &amp; face</button><div id="sm"></div></div>
+  <div class="card"><h2>Notices from the warden</h2><div id="sn" class="mu">No notices yet.</div></div>
 </section>
 
 <section id="W" class="hide">
@@ -72,6 +73,20 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div class="stats"><div><b id="cP">0</b>Present</div><div><b id="cA">0</b>Absent</div></div>
     <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
+  <div class="card"><h2>Publish a notice</h2>
+    <label class="mu">Title</label><input id="nt">
+    <label class="mu">Message / information</label><textarea id="nb" rows="3"></textarea>
+    <button id="np" class="p">Publish to all students</button><div id="nm2" class="mu" style="margin-top:6px"></div>
+    <div id="wn"></div>
+  </div>
+  <div class="card"><h2>Student list (only these students can sign up)</h2>
+    <div class="row"><div><label class="mu">Roll no.</label><input id="rr"></div><div><label class="mu">Name</label><input id="rn"></div><div><label class="mu">Room</label><input id="rq"></div></div>
+    <button id="ra2" class="p">Add student</button>
+    <label class="mu" style="display:block;margin-top:14px">Or paste many students, one per line: roll no, name, room</label>
+    <textarea id="bk" rows="4" placeholder="21CS001, Arun Kumar, A101&#10;21CS002, Ravi S, A102"></textarea>
+    <button id="bkb">Add all</button><div id="rm2" class="mu" style="margin:6px 0"></div>
+    <div class="wrap"><table><thead><tr><th>Roll</th><th>Name</th><th>Room</th><th>Status</th><th></th></tr></thead><tbody id="rt"></tbody></table></div>
+  </div>
 </section>
 </main>
 
@@ -79,6 +94,7 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
+if(typeof firebase==="undefined"){document.querySelector("main").insertAdjacentHTML("beforeend","<p style='color:#c0392b'>Could not load Firebase. Open this page from your hosted https link with internet on, not from a file preview.</p>");throw new Error("firebase not loaded")}
 firebase.initializeApp({
   apiKey:"AIzaSyDUPA33GlFXyVbjIHRBbWL6Vc2hAVb6w2s",
   authDomain:"tjsec-boys.firebaseapp.com",
@@ -106,18 +122,27 @@ $("go").onclick=async function(){
   try{
     if(mode==="in"){await auth.signInWithEmailAndPassword(e,p);return}
     var n=$("nm").value.trim(),r=$("rl").value.trim(),m=$("rm").value.trim(),role=$("ro").value;
-    if(!n||(role==="student"&&!r)){say($("am"),"Enter your name and roll number.","no");return}
+    if((role==="warden"&&!n)||(role==="student"&&!r)){say($("am"),"Enter your roll number (warden: enter your name).","no");return}
     busy=true;created=await auth.createUserWithEmailAndPassword(e,p);
-    await db.collection("users").doc(created.user.uid).set({name:n,roll:r,room:m,role:role,face:null,photo:null});
+    if(role==="student"){
+      r=r.toUpperCase().replace(/[\/\s]/g,"");
+      var rs=await db.collection("roster").doc(r).get();
+      if(!rs.exists||rs.data().uid)throw{message:"This roll number is not on the hostel list, or is already registered. Please ask the warden."};
+      n=rs.data().name;m=rs.data().room||m;
+      var bt=db.batch();
+      bt.set(db.collection("users").doc(created.user.uid),{name:n,roll:r,room:m,role:"student",face:null,photo:null});
+      bt.update(db.collection("roster").doc(r),{uid:created.user.uid});
+      await bt.commit();
+    }else await db.collection("users").doc(created.user.uid).set({name:n,roll:r,room:m,role:role,face:null,photo:null});
     if(role==="warden")await db.collection("settings").doc("config").set(DEF);
     busy=false;route(created.user);
   }catch(x){
     busy=false;
     if(created){try{await created.user.delete()}catch(y){}}
-    say($("am"),esc(x.code==="permission-denied"?"A warden already exists. Sign up as a student.":x.message),"no");
+    say($("am"),esc(x.code==="permission-denied"?"Not allowed. Students must use the roll number the warden added. A warden account already exists.":x.message),"no");
   }
 };
-$("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();auth.signOut()};
+$("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();if(nu)nu();if(ru)ru();auth.signOut()};
 auth.onAuthStateChanged(function(u){if(busy)return;if(!u){me=null;show("A");$("who").textContent="";return}route(u)});
 async function route(u){
   try{
@@ -163,7 +188,7 @@ function upd(){
   w.textContent=(o?"Roll-call is OPEN. ":"Roll-call is CLOSED. ")+(cfg.win==="off"?"No time limit set.":"Open from "+fmt(cfg.cs)+" to "+fmt(cfg.ce)+".");
   $("mk").disabled=!o;
 }
-function sInit(){upd();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
+function sInit(){upd();notices();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
 $("cb").onclick=function(){cam().catch(function(){})};
 $("en").onclick=function(){
   cam().then(function(){setTimeout(async function(){
@@ -191,7 +216,7 @@ $("mk").onclick=async function(){
 };
 
 // ---------- warden ----------
-async function wInit(){
+async function wInit(){notices();roster();
   $("la").value=cfg.lat==null?"":cfg.lat;$("lo").value=cfg.lng==null?"":cfg.lng;$("ra").value=cfg.radius;$("th").value=cfg.th;
   $("ts").value=m2t(cfg.cs);$("te").value=m2t(cfg.ce);$("tw").value=cfg.win;$("dt").value=today();
   try{var s=await db.collection("users").where("role","==","student").get();ST=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});ST.sort(function(a,b){return a.name.localeCompare(b.name)})}catch(x){$("wm").textContent=x.message}
@@ -221,6 +246,45 @@ $("sv").onclick=async function(){
   var c={lat:a,lng:b,radius:r,th:t,cs:t2m($("ts").value),ce:t2m($("te").value),win:$("tw").value};
   try{await db.collection("settings").doc("config").set(c);cfg=c;$("wm").textContent="Saved. All students now use these settings."}catch(x){$("wm").textContent=x.message}
 };
+// ---------- notices ----------
+var nu=null,ru=null;
+function notices(){
+  if(nu)nu();var w=me&&me.role==="warden";
+  nu=db.collection("notices").orderBy("ts","desc").limit(20).onSnapshot(function(q){
+    var h=q.docs.map(function(d){var x=d.data(),t=x.ts?x.ts.toDate().toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"sending…";
+      return"<div class='msg'><b>"+esc(x.title)+"</b><div style='white-space:pre-wrap'>"+esc(x.body)+"</div><div class='mu'>"+esc(x.by||"")+" · "+t+"</div>"+(w?"<button data-n='"+d.id+"' style='margin-top:6px'>Delete</button>":"")+"</div>"}).join("");
+    (w?$("wn"):$("sn")).innerHTML=h||"<span class='mu'>No notices yet.</span>";
+  },function(x){(w?$("nm2"):$("sn")).textContent=x.message});
+}
+$("np").onclick=async function(){
+  var t=$("nt").value.trim(),b=$("nb").value.trim();
+  if(!t||!b){$("nm2").textContent="Enter a title and a message.";return}
+  try{await db.collection("notices").add({title:t,body:b,by:me.name,ts:firebase.firestore.FieldValue.serverTimestamp()});$("nt").value=$("nb").value="";$("nm2").textContent="Notice published to all students."}catch(x){$("nm2").textContent=x.message}
+};
+$("wn").onclick=async function(e){var n=e.target.getAttribute&&e.target.getAttribute("data-n");if(n&&confirm("Delete this notice?")){try{await db.collection("notices").doc(n).delete()}catch(x){$("nm2").textContent=x.message}}};
+
+// ---------- student list ----------
+function roster(){
+  if(ru)ru();
+  ru=db.collection("roster").onSnapshot(function(q){
+    var a=[];q.forEach(function(d){a.push(Object.assign({roll:d.id},d.data()))});a.sort(function(x,y){return x.roll.localeCompare(y.roll)});
+    $("rt").innerHTML=a.map(function(s){return"<tr><td>"+esc(s.roll)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(s.uid?"ok":"no")+"'>"+(s.uid?"Registered":"Not yet")+"</span></td><td>"+(s.uid?"":"<button data-r='"+esc(s.roll)+"'>Remove</button>")+"</td></tr>"}).join("")||"<tr><td colspan='5' class='mu'>No students added yet.</td></tr>";
+  },function(x){$("rm2").textContent=x.message});
+}
+async function addS(roll,name,room){
+  roll=roll.toUpperCase().replace(/[\/\s]/g,"");if(!roll||!name)return false;
+  var ref=db.collection("roster").doc(roll),e=await ref.get();
+  if(e.exists&&e.data().uid)return false;
+  await ref.set({name:name,room:room||"",uid:null});return true;
+}
+$("ra2").onclick=async function(){
+  try{var ok=await addS($("rr").value,$("rn").value.trim(),$("rq").value.trim());$("rm2").textContent=ok?"Added.":"Enter roll no. and name (already-registered students are skipped).";if(ok)$("rr").value=$("rn").value=$("rq").value=""}catch(x){$("rm2").textContent=x.message}
+};
+$("bkb").onclick=async function(){
+  var n=0;try{var L=$("bk").value.split("\n");for(var i=0;i<L.length;i++){var p=L[i].split(",");if(p.length>=2&&await addS(p[0],p[1].trim(),(p[2]||"").trim()))n++}$("rm2").textContent="Added "+n+" students.";$("bk").value=""}catch(x){$("rm2").textContent=x.message}
+};
+$("rt").onclick=async function(e){var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r&&confirm("Remove "+r+" from the list?")){try{await db.collection("roster").doc(r).delete()}catch(x){$("rm2").textContent=x.message}}};
+
 $("csv").onclick=function(){
   var d=$("dt").value||today(),rows=[["Date","Roll","Name","Room","Status","Time","Distance_m","Match"]];
   ST.forEach(function(s){var r=RC[s.uid];rows.push([d,s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r&&!r.manual?r.score:""])});
