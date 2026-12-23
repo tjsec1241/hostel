@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TJSEC Hostel Attendance</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E3A8A">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#e0e4ea;--ac:#1E3A8A;--ok:#14804a;--no:#c0392b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--card:#1a2029;--tx:#e8ebf0;--mu:#97a0ad;--bd:#2c3440;--ac:#5b86f0;--ok:#4cc38a;--no:#ff7b6b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:780px;margin:0 auto;padding:14px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 10px}
+button,input,select{font:inherit;color:var(--tx)}
+button{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 14px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,select{width:100%;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:9px;margin:4px 0 10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:120px}
+video{width:100%;max-height:250px;background:#000;border-radius:10px;transform:scaleX(-1)}
+.msg{padding:10px;border-radius:8px;margin-top:8px;background:var(--bg);border:1px solid var(--bd)}
+.ok{color:var(--ok);border-color:var(--ok)}.no{color:var(--no);border-color:var(--no)}
+.mu{color:var(--mu);font-size:13px}.hide{display:none}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);white-space:nowrap}
+img.t{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle}
+.pill{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid}
+.stats{display:flex;gap:10px;margin:10px 0}.stats div{flex:1;text-align:center;border:1px solid var(--bd);border-radius:10px;padding:8px}
+.stats b{display:block;font-size:20px}
+a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<main>
+<header><h1>TJSEC Hostel Attendance</h1><div><span id="who" class="mu"></span> <button id="out" class="hide">Log out</button></div></header>
+
+<section id="A" class="card hide">
+  <h2 id="at">Log in</h2>
+  <div id="su" class="hide">
+    <label class="mu">Full name</label><input id="nm">
+    <div class="row"><div><label class="mu">Roll no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
+    <label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select>
+  </div>
+  <label class="mu">Email</label><input id="em" type="email" autocomplete="username">
+  <label class="mu">Password (min 6 characters)</label><input id="pw" type="password" autocomplete="current-password">
+  <button id="go" class="p">Log in</button>
+  <p class="mu">Or <a class="sw" id="sw">create an account</a></p>
+  <div id="am"></div>
+</section>
+
+<section id="S" class="hide">
+  <div class="card"><div id="win" class="msg"></div>
+    <video id="vid" autoplay playsinline muted style="margin-top:10px"></video>
+    <div id="cm" class="mu" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:8px"><button id="cb">Start camera</button><button id="en">Enroll / update my face</button></div>
+  </div>
+  <div class="card"><h2>Mark attendance</h2><button id="mk" class="p">Verify location &amp; face</button><div id="sm"></div></div>
+</section>
+
+<section id="W" class="hide">
+  <div class="card"><h2>Settings (apply to all students)</h2>
+    <div class="row"><div><label class="mu">Latitude</label><input id="la"></div><div><label class="mu">Longitude</label><input id="lo"></div><div><label class="mu">Radius (m)</label><input id="ra" type="number"></div></div>
+    <div class="row"><div><label class="mu">Roll-call start</label><input id="ts" type="time"></div><div><label class="mu">Roll-call end</label><input id="te" type="time"></div><div><label class="mu">Time restriction</label><select id="tw"><option value="on">On</option><option value="off">Off (always open)</option></select></div><div><label class="mu">Face threshold</label><input id="th" type="number" step="0.05"></div></div>
+    <div class="row"><button id="here">Use my current location</button><button id="sv" class="p">Save settings</button></div>
+    <div id="wm" class="mu" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <div class="row"><div><label class="mu">Date</label><input id="dt" type="date"></div><button id="csv">Download CSV</button></div>
+    <div class="stats"><div><b id="cP">0</b>Present</div><div><b id="cA">0</b>Absent</div></div>
+    <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+  </div>
+</section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDUPA33GlFXyVbjIHRBbWL6Vc2hAVb6w2s",
+  authDomain:"tjsec-boys.firebaseapp.com",
+  projectId:"tjsec-boys",
+  storageBucket:"tjsec-boys.firebasestorage.app",
+  messagingSenderId:"1000863046952",
+  appId:"1:1000863046952:web:fb92755cf8c419a85d841d"
+});
+var auth=firebase.auth(),db=firebase.firestore();
+var $=function(i){return document.getElementById(i)};
+var me=null,cfg=null,stream=null,busy=false,mode="in",unsub=null,ST=[],RC={};
+var DEF={lat:null,lng:null,radius:100,th:0.6,cs:1200,ce:1260,win:"on"};
+function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function show(id){["A","S","W"].forEach(function(x){$(x).classList.toggle("hide",x!==id)});$("out").classList.toggle("hide",id==="A")}
+function say(el,t,c){el.innerHTML='<div class="msg '+(c||"")+'">'+t+'</div>'}
+function t2m(t){var p=(t||"0:0").split(":");return +p[0]*60+ +p[1]}
+function m2t(m){return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")}
+function fmt(m){var h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")+(h<12?" AM":" PM")}
+
+// ---------- auth ----------
+$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Create account";$("go").textContent=mode==="in"?"Log in":"Sign up";$("sw").textContent=mode==="in"?"create an account":"log in instead"};
+$("go").onclick=async function(){
+  var e=$("em").value.trim(),p=$("pw").value,created=null;$("am").innerHTML="";
+  try{
+    if(mode==="in"){await auth.signInWithEmailAndPassword(e,p);return}
+    var n=$("nm").value.trim(),r=$("rl").value.trim(),m=$("rm").value.trim(),role=$("ro").value;
+    if(!n||(role==="student"&&!r)){say($("am"),"Enter your name and roll number.","no");return}
+    busy=true;created=await auth.createUserWithEmailAndPassword(e,p);
+    await db.collection("users").doc(created.user.uid).set({name:n,roll:r,room:m,role:role,face:null,photo:null});
+    if(role==="warden")await db.collection("settings").doc("config").set(DEF);
+    busy=false;route(created.user);
+  }catch(x){
+    busy=false;
+    if(created){try{await created.user.delete()}catch(y){}}
+    say($("am"),esc(x.code==="permission-denied"?"A warden already exists. Sign up as a student.":x.message),"no");
+  }
+};
+$("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();auth.signOut()};
+auth.onAuthStateChanged(function(u){if(busy)return;if(!u){me=null;show("A");$("who").textContent="";return}route(u)});
+async function route(u){
+  try{
+    var d=await db.collection("users").doc(u.uid).get();
+    if(!d.exists){say($("am"),"Profile not found. Please sign up again.","no");await auth.signOut();return}
+    me=Object.assign({uid:u.uid},d.data());
+    var c=await db.collection("settings").doc("config").get();cfg=c.exists?c.data():DEF;
+    $("who").textContent=me.name+" ("+me.role+")";
+    if(me.role==="warden"){show("W");wInit()}else{show("S");sInit()}
+  }catch(x){show("A");say($("am"),esc(x.message),"no")}
+}
+
+// ---------- camera, face, location ----------
+function cam(){
+  if(stream)return Promise.resolve();
+  if(!navigator.mediaDevices)return Promise.reject();
+  return navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}).then(function(s){stream=s;$("vid").srcObject=s;$("cm").textContent="Camera on. Face the camera in good light."}).catch(function(){$("cm").textContent="Camera blocked. Allow camera permission in Chrome.";throw 0});
+}
+function grab(){
+  var v=$("vid");if(!stream||!v.videoWidth)return null;
+  var w=v.videoWidth,h=v.videoHeight,sz=Math.min(w,h)*0.7,sx=(w-sz)/2,sy=(h-sz)/2;
+  var c=document.createElement("canvas");c.width=c.height=32;var x=c.getContext("2d");x.drawImage(v,sx,sy,sz,sz,0,0,32,32);
+  var d=x.getImageData(0,0,32,32).data,g=[],m=0,i;
+  for(i=0;i<d.length;i+=4){var y=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];g.push(y);m+=y}
+  m/=g.length;g=g.map(function(a){return a-m});var sd=0;g.forEach(function(a){sd+=a*a});sd=Math.sqrt(sd/g.length)||1;
+  g=g.map(function(a){return +(a/sd).toFixed(2)});
+  var t=document.createElement("canvas");t.width=t.height=64;t.getContext("2d").drawImage(v,sx,sy,sz,sz,0,0,64,64);
+  return{vec:g,photo:t.toDataURL("image/jpeg",0.6)};
+}
+function corr(a,b){var s=0;for(var i=0;i<a.length;i++)s+=a[i]*b[i];return s/a.length}
+function dist(a,b,c,d){var R=6371000,p=Math.PI/180,x=(c-a)*p,y=(d-b)*p,q=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)*Math.sin(y/2);return 2*R*Math.asin(Math.sqrt(q))}
+function pos(){return new Promise(function(ok,no){if(!navigator.geolocation)return no("Location is not supported.");navigator.geolocation.getCurrentPosition(ok,function(){no("Location permission denied or unavailable. Turn on phone location and allow it for this site.")},{enableHighAccuracy:true,timeout:20000,maximumAge:0})})}
+
+// ---------- student ----------
+function isOpen(){
+  if(!cfg||cfg.win==="off")return true;
+  var n=new Date(),m=n.getHours()*60+n.getMinutes();
+  return cfg.cs<=cfg.ce?(m>=cfg.cs&&m<cfg.ce):(m>=cfg.cs||m<cfg.ce);
+}
+function upd(){
+  if(!me||me.role!=="student")return;
+  var o=isOpen(),w=$("win");w.className="msg "+(o?"ok":"no");
+  w.textContent=(o?"Roll-call is OPEN. ":"Roll-call is CLOSED. ")+(cfg.win==="off"?"No time limit set.":"Open from "+fmt(cfg.cs)+" to "+fmt(cfg.ce)+".");
+  $("mk").disabled=!o;
+}
+function sInit(){upd();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
+$("cb").onclick=function(){cam().catch(function(){})};
+$("en").onclick=function(){
+  cam().then(function(){setTimeout(async function(){
+    var f=grab();if(!f){say($("sm"),"Camera not ready. Try again.","no");return}
+    try{await db.collection("users").doc(me.uid).update({face:f.vec,photo:f.photo});me.face=f.vec;me.photo=f.photo;say($("sm"),"Face enrolled. You can now mark attendance.","ok")}catch(x){say($("sm"),esc(x.message),"no")}
+  },500)}).catch(function(){});
+};
+$("mk").onclick=async function(){
+  var o=$("sm");
+  try{
+    if(!me.face){say(o,"Enroll your face first.","no");return}
+    if(cfg.lat==null){say(o,"The warden has not set the hostel location yet.","no");return}
+    if(!isOpen()){upd();say(o,"Attendance is closed right now.","no");return}
+    say(o,"Checking location…");await cam();
+    var d=today(),ex=await db.collection("attendance").where("uid","==",me.uid).where("date","==",d).get();
+    if(!ex.empty){say(o,"You are already marked present today.","ok");return}
+    var p=await pos(),ds=dist(p.coords.latitude,p.coords.longitude,cfg.lat,cfg.lng);
+    if(ds>cfg.radius+Math.min(p.coords.accuracy||0,50)){say(o,"You are "+Math.round(ds)+" m from the hostel. Allowed radius is "+cfg.radius+" m.","no");return}
+    var f=grab();if(!f){say(o,"Camera not ready. Try again.","no");return}
+    var sc=corr(f.vec,me.face);
+    if(sc<cfg.th){say(o,"Face did not match ("+sc.toFixed(2)+", needed "+cfg.th+"). Try again in better light.","no");return}
+    await db.collection("attendance").doc(me.uid+"_"+d).set({uid:me.uid,name:me.name,roll:me.roll,room:me.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),dist:Math.round(ds),score:+sc.toFixed(2),photo:f.photo,manual:false});
+    say(o,"Attendance marked at "+new Date().toLocaleTimeString()+".","ok");
+  }catch(x){if(x)say(o,esc(x.code==="permission-denied"?"Not allowed right now (roll-call may be closed).":(x.message||x)),"no")}
+};
+
+// ---------- warden ----------
+async function wInit(){
+  $("la").value=cfg.lat==null?"":cfg.lat;$("lo").value=cfg.lng==null?"":cfg.lng;$("ra").value=cfg.radius;$("th").value=cfg.th;
+  $("ts").value=m2t(cfg.cs);$("te").value=m2t(cfg.ce);$("tw").value=cfg.win;$("dt").value=today();
+  try{var s=await db.collection("users").where("role","==","student").get();ST=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});ST.sort(function(a,b){return a.name.localeCompare(b.name)})}catch(x){$("wm").textContent=x.message}
+  watch();
+}
+function watch(){
+  if(unsub)unsub();
+  unsub=db.collection("attendance").where("date","==",$("dt").value||today()).onSnapshot(function(q){RC={};q.forEach(function(d){RC[d.data().uid]=d.data()});render()},function(x){$("wm").textContent=x.message});
+}
+$("dt").onchange=watch;
+function render(){
+  var p=0;
+  $("tb").innerHTML=ST.map(function(s){
+    var r=RC[s.uid];if(r)p++;
+    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
+  $("cP").textContent=p;$("cA").textContent=ST.length-p;
+}
+$("tb").onclick=async function(e){
+  var u=e.target.getAttribute&&e.target.getAttribute("data-u");if(!u)return;
+  var d=$("dt").value||today(),ref=db.collection("attendance").doc(u+"_"+d),s=ST.filter(function(x){return x.uid===u})[0];
+  try{if(RC[u])await ref.delete();else await ref.set({uid:u,name:s.name,roll:s.roll,room:s.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),manual:true})}catch(x){$("wm").textContent=x.message}
+};
+$("here").onclick=function(){pos().then(function(p){$("la").value=p.coords.latitude.toFixed(6);$("lo").value=p.coords.longitude.toFixed(6);$("wm").textContent="Location captured. Press Save."}).catch(function(e){$("wm").textContent=e})};
+$("sv").onclick=async function(){
+  var a=parseFloat($("la").value),b=parseFloat($("lo").value),r=parseInt($("ra").value,10),t=parseFloat($("th").value);
+  if(isNaN(a)||isNaN(b)||!(r>0)||!(t>=0.3&&t<=0.95)||!$("ts").value||!$("te").value){$("wm").textContent="Check latitude, longitude, radius, times and threshold.";return}
+  var c={lat:a,lng:b,radius:r,th:t,cs:t2m($("ts").value),ce:t2m($("te").value),win:$("tw").value};
+  try{await db.collection("settings").doc("config").set(c);cfg=c;$("wm").textContent="Saved. All students now use these settings."}catch(x){$("wm").textContent=x.message}
+};
+$("csv").onclick=function(){
+  var d=$("dt").value||today(),rows=[["Date","Roll","Name","Room","Status","Time","Distance_m","Match"]];
+  ST.forEach(function(s){var r=RC[s.uid];rows.push([d,s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r&&!r.manual?r.score:""])});
+  var t=rows.map(function(r){return r.map(function(c){return'"'+String(c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="attendance-"+d+".csv";a.click();
+};
+</script>
+</body>
+</html>
