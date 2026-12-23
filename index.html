@@ -122,6 +122,7 @@ var auth=firebase.auth(),db=firebase.firestore();
 var $=function(i){return document.getElementById(i)};
 var me=null,cfg=null,stream=null,busy=false,mode="in",unsub=null,ST=[],RC={};
 var DEF={lat:null,lng:null,radius:100,th:0.6,cs:1200,ce:1260,win:"on"};
+var DEV=(function(){try{var d=localStorage.getItem("dev");if(!d){d=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():"d"+Date.now()+Math.random().toString(36).slice(2);localStorage.setItem("dev",d)}return d}catch(e){return "t"+Math.random().toString(36).slice(2)}})();
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function show(id){["A","S","W"].forEach(function(x){$(x).classList.toggle("hide",x!==id)});$("out").classList.toggle("hide",id==="A");$("hero").classList.toggle("hide",id!=="A")}
@@ -145,7 +146,7 @@ $("go").onclick=async function(){
       if(!rs.exists||rs.data().uid)throw{message:"This roll number is not on the hostel list, or is already registered. Please ask the warden."};
       n=rs.data().name;m=rs.data().room||m;
       var bt=db.batch();
-      bt.set(db.collection("users").doc(created.user.uid),{name:n,roll:r,room:m,role:"student",face:null,photo:null});
+      bt.set(db.collection("users").doc(created.user.uid),{name:n,roll:r,room:m,role:"student",face:null,photo:null,deviceId:DEV});
       bt.update(db.collection("roster").doc(r),{uid:created.user.uid});
       await bt.commit();
     }else await db.collection("users").doc(created.user.uid).set({name:n,roll:r,room:m,role:role,face:null,photo:null});
@@ -164,6 +165,10 @@ async function route(u){
     var d=await db.collection("users").doc(u.uid).get();
     if(!d.exists){say($("am"),"Profile not found. Please sign up again.","no");await auth.signOut();return}
     me=Object.assign({uid:u.uid},d.data());
+    if(me.role==="student"){
+      if(!me.deviceId){await db.collection("users").doc(u.uid).update({deviceId:DEV});me.deviceId=DEV}
+      else if(me.deviceId!==DEV){me=null;show("A");say($("am"),"This account is already registered on another phone. Ask the warden to reset your phone.","no");await auth.signOut();return}
+    }
     var c=await db.collection("settings").doc("config").get();cfg=c.exists?c.data():DEF;
     $("who").textContent=me.name+" ("+me.role+")";
     if(me.role==="warden"){show("W");wInit()}else{show("S");sInit()}
@@ -225,7 +230,7 @@ $("mk").onclick=async function(){
     var f=grab();if(!f){say(o,"Camera not ready. Try again.","no");return}
     var sc=corr(f.vec,me.face);
     if(sc<cfg.th){say(o,"Face did not match ("+sc.toFixed(2)+", needed "+cfg.th+"). Try again in better light.","no");return}
-    await db.collection("attendance").doc(me.uid+"_"+d).set({uid:me.uid,name:me.name,roll:me.roll,room:me.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),dist:Math.round(ds),score:+sc.toFixed(2),photo:f.photo,manual:false});
+    await db.collection("attendance").doc(me.uid+"_"+d).set({uid:me.uid,name:me.name,roll:me.roll,room:me.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),dist:Math.round(ds),score:+sc.toFixed(2),photo:f.photo,manual:false,deviceId:DEV});
     say(o,"Attendance marked at "+new Date().toLocaleTimeString()+".","ok");
   }catch(x){if(x)say(o,esc(x.code==="permission-denied"?"Not allowed right now (roll-call may be closed).":(x.message||x)),"no")}
 };
@@ -246,10 +251,12 @@ function render(){
   var p=0;
   $("tb").innerHTML=ST.map(function(s){
     var r=RC[s.uid];if(r)p++;
-    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
+    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
   $("cP").textContent=p;$("cA").textContent=ST.length-p;
 }
 $("tb").onclick=async function(e){
+  var dv=e.target.getAttribute&&e.target.getAttribute("data-d");
+  if(dv){if(confirm("Allow this student to log in from a new phone?")){try{await db.collection("users").doc(dv).update({deviceId:null});$("wm").textContent="Phone reset. The student can now log in from a new phone."}catch(x){$("wm").textContent=x.message}}return}
   var u=e.target.getAttribute&&e.target.getAttribute("data-u");if(!u)return;
   var d=$("dt").value||today(),ref=db.collection("attendance").doc(u+"_"+d),s=ST.filter(function(x){return x.uid===u})[0];
   try{if(RC[u])await ref.delete();else await ref.set({uid:u,name:s.name,roll:s.roll,room:s.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),manual:true})}catch(x){$("wm").textContent=x.message}
