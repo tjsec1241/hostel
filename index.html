@@ -45,12 +45,12 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <section id="A" class="card">
   <h2 id="at">Log in</h2>
   <div id="su" class="hide">
-    <p class="mu">Students: enter the roll number the warden registered, your email, and choose your own password. Your name and room come from the warden’s list.</p>
+    <p class="mu">Students: enter the register number the warden added and choose your own password. Your name and room come from the warden’s list. Leave the Email box blank.</p>
     <label class="mu">Full name (warden only)</label><input id="nm">
-    <div class="row"><div><label class="mu">Roll no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
+    <div class="row"><div><label class="mu">Register no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
     <label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select>
   </div>
-  <label class="mu">Email</label><input id="em" type="email" autocomplete="username">
+  <label class="mu" id="eml">Register no. (warden: email)</label><input id="em" autocomplete="username" autocapitalize="off">
   <label class="mu">Password (min 6 characters)</label><input id="pw" type="password" autocomplete="current-password">
   <button id="go" class="p">Log in</button>
   <p class="mu">First time? <a class="sw" id="sw">Activate your account</a> · <a class="sw" id="fp">Forgot password?</a></p>
@@ -132,13 +132,14 @@ function m2t(m){return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60)
 function fmt(m){var h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")+(h<12?" AM":" PM")}
 
 // ---------- auth ----------
-$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in"};
+$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in";$("eml").textContent=mode==="in"?"Register no. (warden: email)":"Email (warden only, students leave blank)"};
 $("go").onclick=async function(){
   var e=$("em").value.trim(),p=$("pw").value,created=null;$("am").innerHTML="";
   try{
-    if(mode==="in"){await auth.signInWithEmailAndPassword(e,p);return}
+    if(mode==="in"){await auth.signInWithEmailAndPassword(mail(e),p);return}
     var n=$("nm").value.trim(),r=$("rl").value.trim(),m=$("rm").value.trim(),role=$("ro").value;
     if((role==="warden"&&!n)||(role==="student"&&!r)){say($("am"),"Enter your roll number (warden: enter your name).","no");return}
+    if(role==="student")e=mail(r);else if(!e){say($("am"),"Warden: enter your email.","no");return}
     busy=true;created=await auth.createUserWithEmailAndPassword(e,p);
     if(role==="student"){
       r=r.toUpperCase().replace(/[\/\s]/g,"");
@@ -155,11 +156,13 @@ $("go").onclick=async function(){
   }catch(x){
     busy=false;
     if(created){try{await created.user.delete()}catch(y){}}
-    say($("am"),esc(x.code==="permission-denied"?"Not allowed. Students must use the roll number the warden added. A warden account already exists.":x.message),"no");
+    var em2=x.code==="permission-denied"?"Not allowed. Students must use the register number the warden added. A warden account already exists.":x.code==="auth/email-already-in-use"?"This register number is already activated. Log in instead, or ask the warden to reset your account.":(x.code==="auth/invalid-credential"||x.code==="auth/invalid-email"||x.code==="auth/user-not-found"||x.code==="auth/wrong-password")?"Wrong register number or password. If you have not activated yet, tap Activate your account.":x.message;
+    say($("am"),esc(em2),"no");
   }
 };
+function mail(x){x=String(x).trim();return x.indexOf("@")>-1?x:x.toUpperCase().replace(/[\/\s]/g,"").toLowerCase()+"@tjsec-hostel.app"}
 $("fp").onclick=async function(){
-  var e=$("em").value.trim();if(!e){say($("am"),"Type your email in the Email box first, then tap Forgot password.","no");return}
+  var e=$("em").value.trim();if(e.indexOf("@")<0){say($("am"),"Students: please ask the warden to reset your account, then activate again with a new password. (Wardens: type your email above first.)","ok");return}
   try{await auth.sendPasswordResetEmail(e);say($("am"),"Password reset email sent to "+esc(e)+". Check your inbox and spam folder.","ok")}catch(x){say($("am"),esc(x.message),"no")}
 };
 $("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();if(nu)nu();if(ru)ru();if(pu)pu();auth.signOut()};
@@ -255,12 +258,15 @@ function render(){
   var p=0;
   $("tb").innerHTML=ST.map(function(s){
     var r=RC[s.uid];if(r)p++;
-    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset password</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
+    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset account</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
   $("cP").textContent=p;$("cA").textContent=ST.length-p;
 }
 $("tb").onclick=async function(e){
   var pm=e.target.getAttribute&&e.target.getAttribute("data-m");
-  if(pm){var st=ST.filter(function(x){return x.uid===pm})[0],em=st&&st.email;if(!em)em=prompt("Enter this student’s email address to send the reset link:");if(!em)return;try{await auth.sendPasswordResetEmail(em.trim());$("wm").textContent="Reset email sent to "+em.trim()+". Ask the student to check inbox and spam."}catch(x){$("wm").textContent=x.message}return}
+  if(pm){var st=ST.filter(function(x){return x.uid===pm})[0];if(!st)return;
+    if(!confirm("Reset account for "+st.name+" ("+st.roll+")? The student will activate again with a new password."))return;
+    try{await db.collection("users").doc(pm).delete();await db.collection("roster").doc(st.roll).update({uid:null});ST=ST.filter(function(x){return x.uid!==pm});render();
+      $("wm").textContent="Account reset. Now open Firebase → Authentication → Users and delete the user "+(st.email||mail(st.roll))+". Then the student can activate again with a new password."}catch(x){$("wm").textContent=x.message}return}
   var dv=e.target.getAttribute&&e.target.getAttribute("data-d");
   if(dv){if(confirm("Allow this student to log in from a new phone?")){try{await db.collection("users").doc(dv).update({deviceId:null});$("wm").textContent="Phone reset. The student can now log in from a new phone."}catch(x){$("wm").textContent=x.message}}return}
   var u=e.target.getAttribute&&e.target.getAttribute("data-u");if(!u)return;
