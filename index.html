@@ -45,15 +45,17 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <section id="A" class="card">
   <h2 id="at">Log in</h2>
   <div id="su" class="hide">
-    <p class="mu">Students: enter the register number the warden added and choose your own password. Your name and room come from the warden’s list. Leave the warden login email box blank.</p>
-    <label class="mu">Full name (warden only)</label><input id="nm">
-    <div class="row"><div><label class="mu">Register no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
+    <p class="mu">Step 1: type the register number the warden gave you. Step 2: fill your mobile number, email and home address. Step 3: create your own password. Your name comes from the warden’s list.</p>
+    <div id="wnm" class="hide"><label class="mu">Full name</label><input id="nm"></div>
+    <div id="stf">
+    <div class="row"><div><label class="mu">Register no.</label><input id="rl"></div><div><label class="mu">Room (optional)</label><input id="rm"></div></div>
     <div class="row"><div><label class="mu">Mobile number</label><input id="ph" type="tel"></div><div><label class="mu">Email address</label><input id="ce" type="email" autocapitalize="off"></div></div>
-    <label class="mu">Home address</label><textarea id="ad" rows="2"></textarea>
-    <label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select>
+    <label class="mu">Home address</label><textarea id="ad" rows="2"></textarea></div>
+    <div class="hide"><label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select></div>
+    <p class="mu"><a class="sw" id="wl">Warden first-time setup</a></p>
   </div>
   <label class="mu" id="eml">Register no. (warden: email)</label><input id="em" autocomplete="username" autocapitalize="off">
-  <label class="mu">Password (min 6 characters)</label><input id="pw" type="password" autocomplete="current-password">
+  <label class="mu" id="pwl">Password</label><input id="pw" type="password" autocomplete="current-password">
   <button id="go" class="p">Log in</button>
   <p class="mu">First time? <a class="sw" id="sw">Activate your account</a> · <a class="sw" id="fp">Forgot password?</a></p>
   <div id="am"></div>
@@ -139,7 +141,7 @@ function m2t(m){return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60)
 function fmt(m){var h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")+(h<12?" AM":" PM")}
 
 // ---------- auth ----------
-$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in";$("eml").textContent=mode==="in"?"Register no. (warden: email)":"Warden login email (students leave blank)"};
+$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in";if(mode==="in")$("ro").value="student";roleUI()};
 $("go").onclick=async function(){
   var e=$("em").value.trim(),p=$("pw").value,created=null;$("am").innerHTML="";
   try{
@@ -170,6 +172,16 @@ $("go").onclick=async function(){
     say($("am"),esc(em2),"no");
   }
 };
+function roleUI(){
+  var up=mode==="up",w=$("ro").value==="warden";
+  $("stf").classList.toggle("hide",w);$("wnm").classList.toggle("hide",!w);
+  $("em").classList.toggle("hide",up&&!w);$("eml").classList.toggle("hide",up&&!w);
+  $("eml").textContent=!up?"Register no. (warden: email)":"Warden login email";
+  $("pwl").textContent=up?"Create your password (min 6 characters)":"Password";
+  $("wl").textContent=w?"Back to student activation":"Warden first-time setup";
+}
+$("wl").onclick=function(){$("ro").value=$("ro").value==="warden"?"student":"warden";roleUI()};
+roleUI();
 function mail(x){x=String(x).trim();return x.indexOf("@")>-1?x:x.toUpperCase().replace(/[\/\s]/g,"").toLowerCase()+"@tjsec-hostel.app"}
 $("fp").onclick=async function(){
   var e=$("em").value.trim();if(e.indexOf("@")<0){say($("am"),"Students: please ask the warden to reset your account, then activate again with a new password. (Wardens: type your email above first.)","ok");return}
