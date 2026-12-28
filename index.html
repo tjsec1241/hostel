@@ -45,9 +45,11 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <section id="A" class="card">
   <h2 id="at">Log in</h2>
   <div id="su" class="hide">
-    <p class="mu">Students: enter the register number the warden added and choose your own password. Your name and room come from the warden’s list. Leave the Email box blank.</p>
+    <p class="mu">Students: enter the register number the warden added and choose your own password. Your name and room come from the warden’s list. Leave the warden login email box blank.</p>
     <label class="mu">Full name (warden only)</label><input id="nm">
     <div class="row"><div><label class="mu">Register no.</label><input id="rl"></div><div><label class="mu">Room</label><input id="rm"></div></div>
+    <div class="row"><div><label class="mu">Mobile number</label><input id="ph" type="tel"></div><div><label class="mu">Email address</label><input id="ce" type="email" autocapitalize="off"></div></div>
+    <label class="mu">Home address</label><textarea id="ad" rows="2"></textarea>
     <label class="mu">I am a</label><select id="ro"><option value="student">Student</option><option value="warden">Warden (first warden only)</option></select>
   </div>
   <label class="mu" id="eml">Register no. (warden: email)</label><input id="em" autocomplete="username" autocapitalize="off">
@@ -65,6 +67,11 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div class="row" style="margin-top:8px"><button id="cb">Start camera</button><button id="en">Enroll / update my face</button></div>
   </div>
   <div class="card"><h2>Mark attendance</h2><button id="mk" class="p">Verify location &amp; face</button><div id="sm"></div></div>
+  <div class="card"><h2>My contact details</h2>
+    <div class="row"><div><label class="mu">Mobile number</label><input id="mph" type="tel"></div><div><label class="mu">Email address</label><input id="mce" type="email" autocapitalize="off"></div></div>
+    <label class="mu">Home address</label><textarea id="mad" rows="2"></textarea>
+    <button id="mdb">Save details</button><div id="mdm"></div>
+  </div>
   <div class="card"><h2>Gate pass request</h2>
     <div class="row"><div><label class="mu">Type</label><select id="pt"><option value="Outing">Outing</option><option value="Going home">Going home</option></select></div><div><label class="mu">Destination</label><input id="pd"></div></div>
     <div class="row"><div><label class="mu">Leaving</label><input id="pf" type="datetime-local"></div><div><label class="mu">Returning</label><input id="pr" type="datetime-local"></div></div>
@@ -86,7 +93,7 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
   <div class="card">
     <div class="row"><div><label class="mu">Date</label><input id="dt" type="date"></div><button id="csv">Download CSV</button></div>
     <div class="stats"><div><b id="cP">0</b>Present</div><div><b id="cA">0</b>Absent</div></div>
-    <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th>Contact</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
   <div class="card"><h2>Publish a notice</h2>
     <label class="mu">Title</label><input id="nt">
@@ -132,13 +139,14 @@ function m2t(m){return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60)
 function fmt(m){var h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")+(h<12?" AM":" PM")}
 
 // ---------- auth ----------
-$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in";$("eml").textContent=mode==="in"?"Register no. (warden: email)":"Email (warden only, students leave blank)"};
+$("sw").onclick=function(){mode=mode==="in"?"up":"in";$("su").classList.toggle("hide",mode==="in");$("at").textContent=mode==="in"?"Log in":"Activate your account";$("go").textContent=mode==="in"?"Log in":"Activate account";$("sw").textContent=mode==="in"?"Activate your account":"Back to log in";$("eml").textContent=mode==="in"?"Register no. (warden: email)":"Warden login email (students leave blank)"};
 $("go").onclick=async function(){
   var e=$("em").value.trim(),p=$("pw").value,created=null;$("am").innerHTML="";
   try{
     if(mode==="in"){await auth.signInWithEmailAndPassword(mail(e),p);return}
     var n=$("nm").value.trim(),r=$("rl").value.trim(),m=$("rm").value.trim(),role=$("ro").value;
-    if((role==="warden"&&!n)||(role==="student"&&!r)){say($("am"),"Enter your roll number (warden: enter your name).","no");return}
+    if((role==="warden"&&!n)||(role==="student"&&!r)){say($("am"),"Enter your register number (warden: enter your name).","no");return}
+    if(role==="student"&&(!$("ph").value.trim()||!$("ad").value.trim())){say($("am"),"Enter your mobile number and home address.","no");return}
     if(role==="student")e=mail(r);else if(!e){say($("am"),"Warden: enter your email.","no");return}
     busy=true;created=await auth.createUserWithEmailAndPassword(e,p);
     if(role==="student"){
@@ -146,8 +154,10 @@ $("go").onclick=async function(){
       var rs=await db.collection("roster").doc(r).get();
       if(!rs.exists||rs.data().uid)throw{message:"This roll number is not on the hostel list, or is already registered. Please ask the warden."};
       n=rs.data().name;m=rs.data().room||m;
-      var bt=db.batch();
-      bt.set(db.collection("users").doc(created.user.uid),{name:n,roll:r,room:m,role:"student",face:null,photo:null,deviceId:DEV,email:e});
+      var dd0=await db.collection("devices").doc(DEV).get();
+      if(dd0.exists)throw{message:"This phone is already registered to another student. One phone can be used by only one student."};
+      var bt=db.batch();bt.set(db.collection("devices").doc(DEV),{uid:created.user.uid,roll:r});
+      bt.set(db.collection("users").doc(created.user.uid),{name:n,roll:r,room:m,role:"student",face:null,photo:null,deviceId:DEV,email:e,phone:$("ph").value.trim(),contactEmail:$("ce").value.trim(),address:$("ad").value.trim()});
       bt.update(db.collection("roster").doc(r),{uid:created.user.uid});
       await bt.commit();
     }else await db.collection("users").doc(created.user.uid).set({name:n,roll:r,room:m,role:role,face:null,photo:null});
@@ -173,7 +183,10 @@ async function route(u){
     if(!d.exists){say($("am"),"Profile not found. Please sign up again.","no");await auth.signOut();return}
     me=Object.assign({uid:u.uid},d.data());
     if(me.role==="student"){
-      if(!me.deviceId){await db.collection("users").doc(u.uid).update({deviceId:DEV});me.deviceId=DEV}
+      var dd=await db.collection("devices").doc(DEV).get();
+      if(dd.exists&&dd.data().uid!==u.uid){me=null;show("A");say($("am"),"This phone is already registered to another student. One phone can be used by only one student. Ask the warden to reset it.","no");await auth.signOut();return}
+      if(!me.deviceId){if(!dd.exists)await db.collection("devices").doc(DEV).set({uid:u.uid,roll:me.roll});await db.collection("users").doc(u.uid).update({deviceId:DEV});me.deviceId=DEV}
+      else if(me.deviceId===DEV&&!dd.exists){await db.collection("devices").doc(DEV).set({uid:u.uid,roll:me.roll})}
       else if(me.deviceId!==DEV){me=null;show("A");say($("am"),"This account is already registered on another phone. Ask the warden to reset your phone.","no");await auth.signOut();return}
     }
     var c=await db.collection("settings").doc("config").get();cfg=c.exists?c.data():DEF;
@@ -215,7 +228,7 @@ function upd(){
   w.textContent=(o?"Roll-call is OPEN. ":"Roll-call is CLOSED. ")+(cfg.win==="off"?"No time limit set.":"Open from "+fmt(cfg.cs)+" to "+fmt(cfg.ce)+".");
   $("mk").disabled=!o;
 }
-function sInit(){upd();notices();passes();if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
+function sInit(){upd();notices();passes();$("mph").value=me.phone||"";$("mce").value=me.contactEmail||"";$("mad").value=me.address||"";if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
 $("cb").onclick=function(){cam().catch(function(){})};
 $("en").onclick=function(){
   cam().then(function(){setTimeout(async function(){
@@ -254,21 +267,22 @@ function watch(){
   unsub=db.collection("attendance").where("date","==",$("dt").value||today()).onSnapshot(function(q){RC={};q.forEach(function(d){RC[d.data().uid]=d.data()});render()},function(x){$("wm").textContent=x.message});
 }
 $("dt").onchange=watch;
+function contact(s){var a=[];if(s.phone)a.push("<a href='tel:"+encodeURIComponent(s.phone)+"'>"+esc(s.phone)+"</a>");if(s.contactEmail)a.push(esc(s.contactEmail));if(s.address)a.push(esc(s.address));return a.join("<br>")||"-"}
 function render(){
   var p=0;
   $("tb").innerHTML=ST.map(function(s){
     var r=RC[s.uid];if(r)p++;
-    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset account</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
+    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td style='white-space:normal;min-width:170px'>"+contact(s)+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset account</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
   $("cP").textContent=p;$("cA").textContent=ST.length-p;
 }
 $("tb").onclick=async function(e){
   var pm=e.target.getAttribute&&e.target.getAttribute("data-m");
   if(pm){var st=ST.filter(function(x){return x.uid===pm})[0];if(!st)return;
     if(!confirm("Reset account for "+st.name+" ("+st.roll+")? The student will activate again with a new password."))return;
-    try{await db.collection("users").doc(pm).delete();await db.collection("roster").doc(st.roll).update({uid:null});ST=ST.filter(function(x){return x.uid!==pm});render();
+    try{var ud2=await db.collection("users").doc(pm).get(),od2=ud2.exists&&ud2.data().deviceId;if(od2)await db.collection("devices").doc(od2).delete();await db.collection("users").doc(pm).delete();await db.collection("roster").doc(st.roll).update({uid:null});ST=ST.filter(function(x){return x.uid!==pm});render();
       $("wm").textContent="Account reset. Now open Firebase → Authentication → Users and delete the user "+(st.email||mail(st.roll))+". Then the student can activate again with a new password."}catch(x){$("wm").textContent=x.message}return}
   var dv=e.target.getAttribute&&e.target.getAttribute("data-d");
-  if(dv){if(confirm("Allow this student to log in from a new phone?")){try{await db.collection("users").doc(dv).update({deviceId:null});$("wm").textContent="Phone reset. The student can now log in from a new phone."}catch(x){$("wm").textContent=x.message}}return}
+  if(dv){if(confirm("Allow this student to log in from a new phone?")){try{var ud=await db.collection("users").doc(dv).get(),od=ud.exists&&ud.data().deviceId;await db.collection("users").doc(dv).update({deviceId:null});if(od)await db.collection("devices").doc(od).delete();$("wm").textContent="Phone reset. The student can now log in from a new phone."}catch(x){$("wm").textContent=x.message}}return}
   var u=e.target.getAttribute&&e.target.getAttribute("data-u");if(!u)return;
   var d=$("dt").value||today(),ref=db.collection("attendance").doc(u+"_"+d),s=ST.filter(function(x){return x.uid===u})[0];
   try{if(RC[u])await ref.delete();else await ref.set({uid:u,name:s.name,roll:s.roll,room:s.room||"",date:d,time:new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}),manual:true})}catch(x){$("wm").textContent=x.message}
@@ -319,6 +333,11 @@ function passes(){
     $(w?"wp":"pl").innerHTML=a.map(function(p){return pcard(p,w)}).join("")||"<span class='mu'>No requests yet.</span>";
   },function(x){$(w?"wp":"pl").textContent=x.message});
 }
+$("mdb").onclick=async function(){
+  var ph=$("mph").value.trim(),ce=$("mce").value.trim(),ad=$("mad").value.trim();
+  if(!ph||!ad){say($("mdm"),"Mobile number and home address are required.","no");return}
+  try{await db.collection("users").doc(me.uid).update({phone:ph,contactEmail:ce,address:ad});me.phone=ph;me.contactEmail=ce;me.address=ad;say($("mdm"),"Details saved.","ok")}catch(x){say($("mdm"),esc(x.message),"no")}
+};
 $("pb").onclick=async function(){
   var d=$("pd").value.trim(),f=$("pf").value,r=$("pr").value,z=$("pz").value.trim(),o=$("pm");
   if(!d||!f||!r||!z){say(o,"Please fill all the fields.","no");return}
