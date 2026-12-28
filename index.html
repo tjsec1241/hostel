@@ -57,7 +57,8 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
   <label class="mu" id="eml">Register no. (warden: email)</label><input id="em" autocomplete="username" autocapitalize="off">
   <label class="mu" id="pwl">Password</label><input id="pw" type="password" autocomplete="current-password">
   <button id="go" class="p">Log in</button>
-  <p class="mu">First time? <a class="sw" id="sw">Activate your account</a> · <a class="sw" id="fp">Forgot password?</a></p>
+  <p class="mu">Students: log in with your register number. Your first password is 123456; change it after logging in.</p>
+  <p class="mu"><a class="sw hide" id="sw">Activate your account</a><a class="sw" id="fp">Forgot password?</a></p>
   <div id="am"></div>
   <div class="gal"><figure><img src="boys-hostel.jpg" alt="Boys hostel" onerror="this.style.display='none'"><figcaption>Boys Hostel</figcaption></figure><figure><img src="girls-hostel.jpg" alt="Girls hostel" onerror="this.style.display='none'"><figcaption>Girls Hostel</figcaption></figure></div>
 </section>
@@ -69,6 +70,12 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div class="row" style="margin-top:8px"><button id="cb">Start camera</button><button id="en">Enroll / update my face</button></div>
   </div>
   <div class="card"><h2>Mark attendance</h2><button id="mk" class="p">Verify location &amp; face</button><div id="sm"></div></div>
+  <div class="card"><h2>Change password</h2>
+    <div id="pwn" class="msg no hide">You are using the default password (123456). Please change it now.</div>
+    <label class="mu">New password (min 6 characters)</label><input id="np1" type="password" autocomplete="new-password">
+    <label class="mu">Confirm new password</label><input id="np2" type="password" autocomplete="new-password">
+    <button id="npb" class="p">Change password</button><div id="npm"></div>
+  </div>
   <div class="card"><h2>My contact details</h2>
     <div class="row"><div><label class="mu">Mobile number</label><input id="mph" type="tel"></div><div><label class="mu">Email address</label><input id="mce" type="email" autocapitalize="off"></div></div>
     <label class="mu">Home address</label><textarea id="mad" rows="2"></textarea>
@@ -184,7 +191,7 @@ $("wl").onclick=function(){$("ro").value=$("ro").value==="warden"?"student":"war
 roleUI();
 function mail(x){x=String(x).trim();return x.indexOf("@")>-1?x:x.toUpperCase().replace(/[\/\s]/g,"").toLowerCase()+"@tjsec-hostel.app"}
 $("fp").onclick=async function(){
-  var e=$("em").value.trim();if(e.indexOf("@")<0){say($("am"),"Students: please ask the warden to reset your account, then activate again with a new password. (Wardens: type your email above first.)","ok");return}
+  var e=$("em").value.trim();if(e.indexOf("@")<0){say($("am"),"Students: please ask the warden to reset your account. Your password will go back to 123456. (Wardens: type your email above first.)","ok");return}
   try{await auth.sendPasswordResetEmail(e);say($("am"),"Password reset email sent to "+esc(e)+". Check your inbox and spam folder.","ok")}catch(x){say($("am"),esc(x.message),"no")}
 };
 $("out").onclick=function(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}if(unsub)unsub();if(nu)nu();if(ru)ru();if(pu)pu();auth.signOut()};
@@ -192,7 +199,16 @@ auth.onAuthStateChanged(function(u){if(busy)return;if(!u){me=null;show("A");$("w
 async function route(u){
   try{
     var d=await db.collection("users").doc(u.uid).get();
-    if(!d.exists){say($("am"),"Profile not found. Please sign up again.","no");await auth.signOut();return}
+    if(!d.exists){
+      var rl=(u.email||"").split("@")[0].toUpperCase(),rs=await db.collection("roster").doc(rl).get();
+      if(rs.exists&&!rs.data().uid){
+        var bt=db.batch();
+        bt.set(db.collection("users").doc(u.uid),{name:rs.data().name,roll:rl,room:rs.data().room||"",role:"student",face:null,photo:null,deviceId:null,pwChanged:false});
+        bt.update(db.collection("roster").doc(rl),{uid:u.uid});
+        await bt.commit();d=await db.collection("users").doc(u.uid).get();
+      }
+    }
+    if(!d.exists){say($("am"),"Your account is not set up. Please ask the warden.","no");await auth.signOut();return}
     me=Object.assign({uid:u.uid},d.data());
     if(me.role==="student"){
       var dd=await db.collection("devices").doc(DEV).get();
@@ -240,7 +256,7 @@ function upd(){
   w.textContent=(o?"Roll-call is OPEN. ":"Roll-call is CLOSED. ")+(cfg.win==="off"?"No time limit set.":"Open from "+fmt(cfg.cs)+" to "+fmt(cfg.ce)+".");
   $("mk").disabled=!o;
 }
-function sInit(){upd();notices();passes();$("mph").value=me.phone||"";$("mce").value=me.contactEmail||"";$("mad").value=me.address||"";if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
+function sInit(){upd();notices();passes();$("pwn").classList.toggle("hide",me.pwChanged!==false);$("mph").value=me.phone||"";$("mce").value=me.contactEmail||"";$("mad").value=me.address||"";if(!me._t)me._t=setInterval(async function(){try{var c=await db.collection("settings").doc("config").get();if(c.exists)cfg=c.data()}catch(e){}upd()},20000)}
 $("cb").onclick=function(){cam().catch(function(){})};
 $("en").onclick=function(){
   cam().then(function(){setTimeout(async function(){
@@ -291,8 +307,8 @@ $("tb").onclick=async function(e){
   var pm=e.target.getAttribute&&e.target.getAttribute("data-m");
   if(pm){var st=ST.filter(function(x){return x.uid===pm})[0];if(!st)return;
     if(!confirm("Reset account for "+st.name+" ("+st.roll+")? The student will activate again with a new password."))return;
-    try{var ud2=await db.collection("users").doc(pm).get(),od2=ud2.exists&&ud2.data().deviceId;if(od2)await db.collection("devices").doc(od2).delete();await db.collection("users").doc(pm).delete();await db.collection("roster").doc(st.roll).update({uid:null});ST=ST.filter(function(x){return x.uid!==pm});render();
-      $("wm").textContent="Account reset. Now open Firebase → Authentication → Users and delete the user "+(st.email||mail(st.roll))+". Then the student can activate again with a new password."}catch(x){$("wm").textContent=x.message}return}
+    try{var ud2=await db.collection("users").doc(pm).get(),od2=ud2.exists&&ud2.data().deviceId;if(od2)await db.collection("devices").doc(od2).delete();await db.collection("users").doc(pm).delete();await db.collection("roster").doc(st.roll).update({uid:null,login:false});ST=ST.filter(function(x){return x.uid!==pm});render();
+      $("wm").textContent="Account reset. Now open Firebase → Authentication → Users and delete the user "+(st.email||mail(st.roll))+". Then tap Create login beside this student in the Student list (password 123456)."}catch(x){$("wm").textContent=x.message}return}
   var dv=e.target.getAttribute&&e.target.getAttribute("data-d");
   if(dv){if(confirm("Allow this student to log in from a new phone?")){try{var ud=await db.collection("users").doc(dv).get(),od=ud.exists&&ud.data().deviceId;await db.collection("users").doc(dv).update({deviceId:null});if(od)await db.collection("devices").doc(od).delete();$("wm").textContent="Phone reset. The student can now log in from a new phone."}catch(x){$("wm").textContent=x.message}}return}
   var u=e.target.getAttribute&&e.target.getAttribute("data-u");if(!u)return;
@@ -345,6 +361,14 @@ function passes(){
     $(w?"wp":"pl").innerHTML=a.map(function(p){return pcard(p,w)}).join("")||"<span class='mu'>No requests yet.</span>";
   },function(x){$(w?"wp":"pl").textContent=x.message});
 }
+$("npb").onclick=async function(){
+  var a=$("np1").value,b=$("np2").value,o=$("npm");
+  if(a.length<6){say(o,"Password must be at least 6 characters.","no");return}
+  if(a!==b){say(o,"The two passwords do not match.","no");return}
+  if(a==="123456"){say(o,"Please choose a password different from the default.","no");return}
+  try{await auth.currentUser.updatePassword(a);await db.collection("users").doc(me.uid).update({pwChanged:true});me.pwChanged=true;$("pwn").classList.add("hide");$("np1").value=$("np2").value="";say(o,"Password changed. Use the new password next time you log in.","ok")}
+  catch(x){say(o,esc(x.code==="auth/requires-recent-login"?"For safety, please log out, log in again, then change your password.":x.message),"no")}
+};
 $("mdb").onclick=async function(){
   var ph=$("mph").value.trim(),ce=$("mce").value.trim(),ad=$("mad").value.trim();
   if(!ph||!ad){say($("mdm"),"Mobile number and home address are required.","no");return}
@@ -369,14 +393,21 @@ function roster(){
   if(ru)ru();
   ru=db.collection("roster").onSnapshot(function(q){
     var a=[];q.forEach(function(d){a.push(Object.assign({roll:d.id},d.data()))});a.sort(function(x,y){return x.roll.localeCompare(y.roll)});
-    $("rt").innerHTML=a.map(function(s){return"<tr><td>"+esc(s.roll)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(s.uid?"ok":"no")+"'>"+(s.uid?"Registered":"Not yet")+"</span></td><td>"+(s.uid?"":"<button data-r='"+esc(s.roll)+"'>Remove</button>")+"</td></tr>"}).join("")||"<tr><td colspan='5' class='mu'>No students added yet.</td></tr>";
+    $("rt").innerHTML=a.map(function(s){return"<tr><td>"+esc(s.roll)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(s.uid?"ok":"no")+"'>"+(s.uid?"Logged in":s.login?"Login ready":"No login yet")+"</span></td><td>"+(s.uid?"":(s.login?"":"<button data-l='"+esc(s.roll)+"'>Create login</button> ")+"<button data-r='"+esc(s.roll)+"'>Remove</button>")+"</td></tr>"}).join("")||"<tr><td colspan='5' class='mu'>No students added yet.</td></tr>";
   },function(x){$("rm2").textContent=x.message});
+}
+async function mkLogin(roll){
+  var app;try{app=firebase.app("sec")}catch(e){app=firebase.initializeApp(firebase.app().options,"sec")}
+  var a2=app.auth();
+  try{await a2.createUserWithEmailAndPassword(mail(roll),"123456")}catch(x){if(x.code!=="auth/email-already-in-use")throw x}
+  try{await a2.signOut()}catch(e){}
+  await db.collection("roster").doc(roll).update({login:true});
 }
 async function addS(roll,name,room){
   roll=roll.toUpperCase().replace(/[\/\s]/g,"");if(!roll||!name)return false;
   var ref=db.collection("roster").doc(roll),e=await ref.get();
   if(e.exists&&e.data().uid)return false;
-  await ref.set({name:name,room:room||"",uid:null});return true;
+  await ref.set({name:name,room:room||"",uid:null,login:false});await mkLogin(roll);return true;
 }
 $("ra2").onclick=async function(){
   try{var ok=await addS($("rr").value,$("rn").value.trim(),$("rq").value.trim());$("rm2").textContent=ok?"Added.":"Enter roll no. and name (already-registered students are skipped).";if(ok)$("rr").value=$("rn").value=$("rq").value=""}catch(x){$("rm2").textContent=x.message}
@@ -384,7 +415,10 @@ $("ra2").onclick=async function(){
 $("bkb").onclick=async function(){
   var n=0;try{var L=$("bk").value.split("\n");for(var i=0;i<L.length;i++){var p=L[i].split(",");if(p.length>=2&&await addS(p[0],p[1].trim(),(p[2]||"").trim()))n++}$("rm2").textContent="Added "+n+" students.";$("bk").value=""}catch(x){$("rm2").textContent=x.message}
 };
-$("rt").onclick=async function(e){var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r&&confirm("Remove "+r+" from the list?")){try{await db.collection("roster").doc(r).delete()}catch(x){$("rm2").textContent=x.message}}};
+$("rt").onclick=async function(e){
+  var l=e.target.getAttribute&&e.target.getAttribute("data-l");
+  if(l){try{await mkLogin(l);$("rm2").textContent="Login created for "+l+". Password: 123456"}catch(x){$("rm2").textContent=x.message}return}
+  var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r&&confirm("Remove "+r+" from the list?")){try{await db.collection("roster").doc(r).delete()}catch(x){$("rm2").textContent=x.message}}};
 
 $("csv").onclick=function(){
   var d=$("dt").value||today(),rows=[["Date","Roll","Name","Room","Status","Time","Distance_m","Match"]];
