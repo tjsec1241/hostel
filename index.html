@@ -100,7 +100,8 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
     <div id="wm" class="mu" style="margin-top:6px"></div>
   </div>
   <div class="card">
-    <div class="row"><div><label class="mu">Date</label><input id="dt" type="date"></div><button id="csv">Download CSV</button></div>
+    <div class="row"><div><label class="mu">Date</label><input id="dt" type="date"></div><button id="csv" class="hide">CSV</button><button id="dx">Download day Excel</button><button id="dp">Download day PDF</button></div>
+    <div class="row"><div><label class="mu">Month</label><input id="mo" type="month"></div><button id="mx">Download month Excel</button><button id="mp">Download month PDF</button></div>
     <div class="stats"><div><b id="cP">0</b>Present</div><div><b id="cA">0</b>Absent</div></div>
     <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th>Contact</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
@@ -124,6 +125,9 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 if(typeof firebase==="undefined"){document.querySelector("main").insertAdjacentHTML("beforeend","<p style='color:#c0392b'>Could not load Firebase. Open this page from your hosted https link with internet on, not from a file preview.</p>");throw new Error("firebase not loaded")}
 firebase.initializeApp({
@@ -286,7 +290,7 @@ $("mk").onclick=async function(){
 // ---------- warden ----------
 async function wInit(){notices();roster();passes();
   $("la").value=cfg.lat==null?"":cfg.lat;$("lo").value=cfg.lng==null?"":cfg.lng;$("ra").value=cfg.radius;$("th").value=cfg.th;
-  $("ts").value=m2t(cfg.cs);$("te").value=m2t(cfg.ce);$("tw").value=cfg.win;$("dt").value=today();
+  $("ts").value=m2t(cfg.cs);$("te").value=m2t(cfg.ce);$("tw").value=cfg.win;$("dt").value=today();$("mo").value=today().slice(0,7);
   try{var s=await db.collection("users").where("role","==","student").get();ST=s.docs.map(function(d){return Object.assign({uid:d.id},d.data())});ST.sort(function(a,b){return a.name.localeCompare(b.name)})}catch(x){$("wm").textContent=x.message}
   watch();
 }
@@ -420,6 +424,80 @@ $("rt").onclick=async function(e){
   if(l){try{await mkLogin(l);$("rm2").textContent="Login created for "+l+". Password: 123456"}catch(x){$("rm2").textContent=x.message}return}
   var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r&&confirm("Remove "+r+" from the list?")){try{await db.collection("roster").doc(r).delete()}catch(x){$("rm2").textContent=x.message}}};
 
+var LG,bd={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
+function pad2(n){return String(n).padStart(2,"0")}
+function fdate(d){return new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
+function oops(x){$("wm").textContent=x&&x.message?x.message:String(x)}
+function dl(b,n){var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000)}
+async function logoData(){
+  if(LG!==undefined)return LG;
+  try{var r=await fetch("logo.png");if(!r.ok)throw 0;var b=await r.blob();LG=await new Promise(function(ok){var f=new FileReader();f.onload=function(){ok(f.result)};f.readAsDataURL(b)})}catch(e){LG=null}
+  return LG;
+}
+async function makeX(file,sheets){
+  if(typeof ExcelJS==="undefined")throw new Error("Excel library did not load. Check your internet and reload the page.");
+  var wb=new ExcelJS.Workbook(),lg=await logoData(),img=lg?wb.addImage({base64:lg.split(",")[1],extension:"png"}):null;
+  var L=[["T.J.S. Engineering College",16,true],["An Autonomous institution",11,false],["T.J.S. Nagar, Peruvoyal Village,",10,false],["Puduvoyal, Kavarapettai - 601206",10,false]];
+  sheets.forEach(function(s){
+    var ws=wb.addWorksheet(s.name),last=Math.max(s.head.length,8);
+    ws.columns=s.widths.map(function(w){return{width:w}});
+    L.forEach(function(l,i){var r=i+1;ws.mergeCells(r,3,r,last);var c=ws.getCell(r,3);c.value=l[0];c.font={bold:l[2],size:l[1],color:{argb:"FF1E3A8A"}};c.alignment={horizontal:"center",vertical:"middle"};ws.getRow(r).height=22});
+    if(img)ws.addImage(img,{tl:{col:0,row:0},ext:{width:150,height:75}});
+    ws.mergeCells(6,1,6,last);var t=ws.getCell(6,1);t.value=s.title;t.font={bold:true,size:13};t.alignment={horizontal:"center"};
+    var hr=ws.getRow(8);
+    s.head.forEach(function(h,i){var c=hr.getCell(i+1);c.value=h;c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF1E3A8A"}};c.alignment={horizontal:"center",vertical:"middle",wrapText:true};c.border=bd});
+    s.rows.forEach(function(r,ri){var row=ws.getRow(9+ri);r.forEach(function(v,i){var c=row.getCell(i+1);c.value=v;c.border=bd;
+      if(v==="P"||v==="Present")c.font={color:{argb:"FF14804A"},bold:true};
+      if(v==="A"||v==="Absent")c.font={color:{argb:"FFC0392B"},bold:true};
+      if((s.ctr||[]).indexOf(i)>-1)c.alignment={horizontal:"center"}})});
+    ws.views=[{state:"frozen",ySplit:8}];
+  });
+  var buf=await wb.xlsx.writeBuffer();
+  dl(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),file);
+}
+async function makePdf(file,title,orient,head,rows,small,ctrFrom){
+  if(!window.jspdf)throw new Error("PDF library did not load. Check your internet and reload the page.");
+  var doc=new window.jspdf.jsPDF({orientation:orient,unit:"pt",format:"a4"}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),lg=await logoData();
+  if(lg)doc.addImage(lg,"PNG",30,18,120,60);
+  var cx=(160+W-30)/2;
+  doc.setTextColor(30,58,138);doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("T.J.S. Engineering College",cx,38,{align:"center"});
+  doc.setFont("helvetica","normal");doc.setFontSize(11);doc.text("An Autonomous institution",cx,54,{align:"center"});
+  doc.setFontSize(10);doc.text("T.J.S. Nagar, Peruvoyal Village,",cx,67,{align:"center"});doc.text("Puduvoyal, Kavarapettai - 601206",cx,80,{align:"center"});
+  doc.setDrawColor(30,58,138);doc.setLineWidth(1);doc.line(30,88,W-30,88);
+  doc.setTextColor(0,0,0);doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text(title,W/2,106,{align:"center"});
+  var cs={},i;for(i=ctrFrom;i<head.length;i++)cs[i]={halign:"center"};
+  if(small){cs[0]={cellWidth:52};cs[1]={cellWidth:92}}
+  doc.autoTable({head:[head],body:rows,startY:116,margin:{left:30,right:30,bottom:30},
+    styles:{fontSize:small?6.5:9,cellPadding:small?1.5:4,halign:"left"},
+    headStyles:{fillColor:[30,58,138],textColor:255,halign:"center"},
+    alternateRowStyles:{fillColor:[245,247,250]},columnStyles:cs,
+    didParseCell:function(h){if(h.section==="body"){var v=h.cell.raw;
+      if(v==="P"||v==="Present"){h.cell.styles.textColor=[20,128,74];h.cell.styles.fontStyle="bold"}
+      if(v==="A"||v==="Absent"){h.cell.styles.textColor=[192,57,43]}}},
+    didDrawPage:function(){doc.setFontSize(8);doc.setFont("helvetica","normal");doc.setTextColor(100);doc.text("Generated on "+new Date().toLocaleString("en-GB"),30,H-14)}});
+  doc.save(file);
+}
+function dayData(){
+  var d=$("dt").value||today(),rows=[];
+  ST.forEach(function(s){var r=RC[s.uid];rows.push([s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r?(r.manual?"manual":r.score):"",s.phone||"",s.contactEmail||"",s.address||""])});
+  return{d:d,title:"Hostel Attendance - "+fdate(d),head:["Register no.","Name","Room","Status","Time","Distance (m)","Match","Mobile","Email","Address"],rows:rows,widths:[14,22,8,10,10,12,8,14,26,36]};
+}
+async function monthData(){
+  var m=$("mo").value||today().slice(0,7),y=+m.slice(0,4),mn=+m.slice(5,7),n=new Date(y,mn,0).getDate(),t=today(),cur=t.slice(0,7),lim=m<cur?n:(m===cur?+t.slice(8,10):0),i;
+  var q=await db.collection("attendance").where("date",">=",m+"-01").where("date","<=",m+"-31").get(),P={},byDay={};
+  q.forEach(function(d){var x=d.data(),k=+x.date.slice(8,10);(P[x.roll]=P[x.roll]||{})[k]=1;byDay[k]=(byDay[k]||0)+1});
+  var head=["Register no.","Name","Room"];for(i=1;i<=n;i++)head.push(i);head.push("Present","Absent","% Present");
+  var rows=[];
+  ST.forEach(function(s){var r=[s.roll,s.name,s.room||""],p=0;for(i=1;i<=n;i++){if(i>lim)r.push("");else if(P[s.roll]&&P[s.roll][i]){r.push("P");p++}else r.push("A")}r.push(p,lim-p,lim?Math.round(p*1000/lim)/10:0);rows.push(r)});
+  var sum=[];for(i=1;i<=lim;i++)sum.push([fdate(m+"-"+pad2(i)),byDay[i]||0,Math.max(0,ST.length-(byDay[i]||0))]);
+  var w=[14,22,8];for(i=1;i<=n;i++)w.push(4);w.push(8,8,10);
+  return{m:m,head:head,rows:rows,sum:sum,widths:w,label:new Date(y,mn-1,1).toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
+}
+$("dx").onclick=async function(){try{var D=dayData();await makeX("attendance-"+D.d+".xlsx",[{name:"Day "+D.d,title:D.title,head:D.head,rows:D.rows,widths:D.widths,ctr:[2,3,4,5,6]}])}catch(x){oops(x)}};
+$("dp").onclick=async function(){try{var D=dayData();await makePdf("attendance-"+D.d+".pdf",D.title,"portrait",D.head.slice(0,8),D.rows.map(function(r){return r.slice(0,8)}),false,3)}catch(x){oops(x)}};
+$("mx").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData(),c=[],i;for(i=2;i<M.head.length;i++)c.push(i);
+  await makeX("attendance-"+M.m+".xlsx",[{name:"Monthly",title:"Monthly Attendance - "+M.label,head:M.head,rows:M.rows,widths:M.widths,ctr:c},{name:"Daily summary",title:"Daily Summary - "+M.label,head:["Date","Present","Absent"],rows:M.sum,widths:[14,10,10],ctr:[1,2]}]);$("wm").textContent="Month Excel downloaded."}catch(x){oops(x)}};
+$("mp").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData();await makePdf("attendance-"+M.m+".pdf","Monthly Attendance - "+M.label,"landscape",M.head.map(String),M.rows,true,2);$("wm").textContent="Month PDF downloaded."}catch(x){oops(x)}};
 $("csv").onclick=function(){
   var d=$("dt").value||today(),rows=[["Date","Roll","Name","Room","Status","Time","Distance_m","Match"]];
   ST.forEach(function(s){var r=RC[s.uid];rows.push([d,s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r&&!r.manual?r.score:""])});
