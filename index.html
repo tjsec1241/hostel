@@ -102,6 +102,8 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
   <div class="card">
     <div class="row"><div><label class="mu">Date</label><input id="dt" type="date"></div><button id="csv" class="hide">CSV</button><button id="dx">Download day Excel</button><button id="dp">Download day PDF</button></div>
     <div class="row"><div><label class="mu">Month</label><input id="mo" type="month"></div><button id="mx">Download month Excel</button><button id="mp">Download month PDF</button></div>
+    <div class="row"><div><label class="mu">Filter by College</label><select id="fc"></select></div><div><label class="mu">Filter by Year</label><select id="fy"></select></div></div>
+    <div class="mu">The filter applies to the attendance list, the downloads and the student list.</div>
     <div class="stats"><div><b id="cP">0</b>Present</div><div><b id="cA">0</b>Absent</div></div>
     <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>Room</th><th>Status</th><th>Time</th><th>Dist</th><th>Match</th><th>Contact</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
@@ -113,11 +115,12 @@ a.sw{color:var(--ac);cursor:pointer;text-decoration:underline}
   </div>
   <div class="card"><h2>Student list (only these students can sign up)</h2>
     <div class="row"><div><label class="mu">Roll no.</label><input id="rr"></div><div><label class="mu">Name</label><input id="rn"></div><div><label class="mu">Room</label><input id="rq"></div></div>
+    <div class="row"><div><label class="mu">College</label><select id="rc"></select></div><div><label class="mu">Year</label><select id="ry"></select></div></div>
     <button id="ra2" class="p">Add student</button>
-    <label class="mu" style="display:block;margin-top:14px">Or paste many students, one per line: roll no, name, room</label>
+    <label class="mu" style="display:block;margin-top:14px">Or paste many students, one per line: roll no, name, room (they get the College and Year chosen above)</label>
     <textarea id="bk" rows="4" placeholder="21CS001, Arun Kumar, A101&#10;21CS002, Ravi S, A102"></textarea>
-    <button id="bkb">Add all</button><div id="rm2" class="mu" style="margin:6px 0"></div>
-    <div class="wrap"><table><thead><tr><th>Roll</th><th>Name</th><th>Room</th><th>Status</th><th></th></tr></thead><tbody id="rt"></tbody></table></div>
+    <button id="bkb">Add all</button> <button id="bdel">Delete all students shown (filter above)</button><div id="rm2" class="mu" style="margin:6px 0"></div>
+    <div class="wrap"><table><thead><tr><th>Roll</th><th>Name</th><th>Room</th><th>College</th><th>Year</th><th>Status</th><th></th></tr></thead><tbody id="rt"></tbody></table></div>
   </div>
 </section>
 </main>
@@ -207,7 +210,7 @@ async function route(u){
       var rl=(u.email||"").split("@")[0].toUpperCase(),rs=await db.collection("roster").doc(rl).get();
       if(rs.exists&&!rs.data().uid){
         var bt=db.batch();
-        bt.set(db.collection("users").doc(u.uid),{name:rs.data().name,roll:rl,room:rs.data().room||"",role:"student",face:null,photo:null,deviceId:null,pwChanged:false});
+        bt.set(db.collection("users").doc(u.uid),{name:rs.data().name,roll:rl,room:rs.data().room||"",college:rs.data().college||"",year:rs.data().year||"",role:"student",face:null,photo:null,deviceId:null,pwChanged:false});
         bt.update(db.collection("roster").doc(rl),{uid:u.uid});
         await bt.commit();d=await db.collection("users").doc(u.uid).get();
       }
@@ -302,10 +305,10 @@ $("dt").onchange=watch;
 function contact(s){var a=[];if(s.phone)a.push("<a href='tel:"+encodeURIComponent(s.phone)+"'>"+esc(s.phone)+"</a>");if(s.contactEmail)a.push(esc(s.contactEmail));if(s.address)a.push(esc(s.address));return a.join("<br>")||"-"}
 function render(){
   var p=0;
-  $("tb").innerHTML=ST.map(function(s){
+  $("tb").innerHTML=FS().map(function(s){
     var r=RC[s.uid];if(r)p++;
-    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td style='white-space:normal;min-width:170px'>"+contact(s)+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset account</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
-  $("cP").textContent=p;$("cA").textContent=ST.length-p;
+    return"<tr><td><img class='t' src='"+(r&&r.photo?r.photo:(s.photo||""))+"' alt=''></td><td>"+esc(s.name)+"<div class='mu'>"+esc(s.roll)+" · "+esc(s.college||"-")+" "+esc(s.year||"")+"</div></td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(r?"ok":"no")+"'>"+(r?"Present":"Absent")+"</span></td><td>"+(r?esc(r.time):"-")+"</td><td>"+(r&&!r.manual?r.dist+" m":"-")+"</td><td>"+(r?(r.manual?"manual":r.score):"-")+"</td><td style='white-space:normal;min-width:170px'>"+contact(s)+"</td><td><button data-u='"+s.uid+"'>"+(r?"Unmark":"Mark")+"</button> <button data-d='"+s.uid+"'>Reset phone</button> <button data-m='"+s.uid+"'>Reset account</button></td></tr>"}).join("")||"<tr><td colspan='8' class='mu'>No students have signed up yet.</td></tr>";
+  $("cP").textContent=p;$("cA").textContent=FS().length-p;
 }
 $("tb").onclick=async function(e){
   var pm=e.target.getAttribute&&e.target.getAttribute("data-m");
@@ -392,12 +395,56 @@ $("wp").onclick=async function(e){
   try{await db.collection("passes").doc(id).update({status:a,remark:rm.trim(),by:me.name,decided:firebase.firestore.FieldValue.serverTimestamp()})}catch(x){alert(x.message)}
 };
 
+// ---------- class filters and delete ----------
+var CL={"Engineering":["I Year","II Year","III Year","Final Year"],"Polytechnic":["I Year","II Year","III Year"],"Arts":["I Year","II Year","III Year"]},RS=[];
+function opts(list,sel,ph){return '<option value="">'+ph+'</option>'+list.map(function(x){return '<option'+(x===sel?' selected':'')+'>'+x+'</option>'}).join("")}
+function inF(s){var c=$("fc").value,y=$("fy").value;return(!c||s.college===c)&&(!y||s.year===y)}
+function FS(){return ST.filter(inF)}
+function FL(){var c=$("fc").value,y=$("fy").value;return c?" ("+c+(y?" - "+y:"")+")":""}
+function fillFilters(){var c=$("fc").value,y=$("fy").value;$("fc").innerHTML=opts(Object.keys(CL),c,"All colleges");$("fy").innerHTML=opts(CL[c]||[],y,"All years")}
+function selC(s){return "<select style='width:auto;margin:0;padding:5px' data-c='"+esc(s.roll)+"'>"+opts(Object.keys(CL),s.college||"","Select")+"</select>"}
+function selY(s){return "<select style='width:auto;margin:0;padding:5px' data-y='"+esc(s.roll)+"'>"+opts(CL[s.college]||[],s.year||"","Select")+"</select>"}
+$("rc").innerHTML=opts(Object.keys(CL),"","Select college");$("ry").innerHTML=opts([],"","Select year");fillFilters();
+$("rc").onchange=function(){$("ry").innerHTML=opts(CL[$("rc").value]||[],"","Select year")};
+$("fc").onchange=function(){$("fy").value="";fillFilters();render();roster()};
+$("fy").onchange=function(){render();roster()};
+$("rt").onchange=async function(e){
+  var c=e.target.getAttribute&&e.target.getAttribute("data-c"),y=e.target.getAttribute&&e.target.getAttribute("data-y"),roll=c||y;if(!roll)return;
+  var s=RS.filter(function(x){return x.roll===roll})[0];if(!s)return;
+  var col=c?e.target.value:s.college,yr=c?"":e.target.value;
+  try{
+    await db.collection("roster").doc(roll).update({college:col||"",year:yr||""});
+    if(s.uid){await db.collection("users").doc(s.uid).update({college:col||"",year:yr||""});ST.forEach(function(x){if(x.roll===roll){x.college=col;x.year=yr}})}
+    $("rm2").textContent="Updated "+roll+".";render();
+  }catch(x){$("rm2").textContent=x.message}
+};
+async function wipe(roll,hist){
+  var rs=await db.collection("roster").doc(roll).get(),uid=rs.exists&&rs.data().uid;
+  if(uid){var u=await db.collection("users").doc(uid).get(),dv=u.exists&&u.data().deviceId;if(dv)await db.collection("devices").doc(dv).delete();await db.collection("users").doc(uid).delete()}
+  await db.collection("roster").doc(roll).delete();
+  if(hist){var c=["attendance","passes"],k,j;for(k=0;k<c.length;k++){var q=await db.collection(c[k]).where("roll","==",roll).get();for(j=0;j<q.docs.length;j++)await q.docs[j].ref.delete()}}
+  ST=ST.filter(function(x){return x.roll!==roll});
+}
+async function delStudent(roll){
+  if(!confirm("Delete student "+roll+"? The student will be removed from the list and their profile deleted."))return;
+  var h=confirm("Also delete this student's attendance and gate pass history?\nOK = delete history too\nCancel = keep history");
+  try{await wipe(roll,h);render();$("rm2").textContent="Deleted "+roll+". Also delete the login "+mail(roll)+" in Firebase → Authentication → Users."}catch(x){$("rm2").textContent=x.message}
+}
+$("bdel").onclick=async function(){
+  var c=$("fc").value;
+  if(!c){$("rm2").textContent="First choose a College (and Year) in the Filter above, then tap this button.";return}
+  var L=RS.filter(inF);if(!L.length){$("rm2").textContent="No students match this filter.";return}
+  var t=prompt("This will delete "+L.length+" students"+FL()+". Type DELETE to confirm.");if(t!=="DELETE")return;
+  var h=confirm("Also delete their attendance and gate pass history?\nOK = delete history too\nCancel = keep history");
+  try{for(var i=0;i<L.length;i++){$("rm2").textContent="Deleting "+(i+1)+" of "+L.length+"…";await wipe(L[i].roll,h)}render();$("rm2").textContent="Deleted "+L.length+" students. Their logins stay in Firebase → Authentication; delete them there if you will reuse the register numbers."}catch(x){$("rm2").textContent=x.message}
+};
+
 // ---------- student list ----------
 function roster(){
   if(ru)ru();
   ru=db.collection("roster").onSnapshot(function(q){
     var a=[];q.forEach(function(d){a.push(Object.assign({roll:d.id},d.data()))});a.sort(function(x,y){return x.roll.localeCompare(y.roll)});
-    $("rt").innerHTML=a.map(function(s){return"<tr><td>"+esc(s.roll)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.room||"-")+"</td><td><span class='pill "+(s.uid?"ok":"no")+"'>"+(s.uid?"Logged in":s.login?"Login ready":"No login yet")+"</span></td><td>"+(s.uid?"":(s.login?"":"<button data-l='"+esc(s.roll)+"'>Create login</button> ")+"<button data-r='"+esc(s.roll)+"'>Remove</button>")+"</td></tr>"}).join("")||"<tr><td colspan='5' class='mu'>No students added yet.</td></tr>";
+    RS=a;$("rt").innerHTML=a.filter(inF).map(function(s){return"<tr><td>"+esc(s.roll)+"</td><td>"+esc(s.name)+"</td><td>"+esc(s.room||"-")+"</td><td>"+selC(s)+"</td><td>"+selY(s)+"</td><td><span class='pill "+(s.uid?"ok":"no")+"'>"+(s.uid?"Logged in":s.login?"Login ready":"No login yet")+"</span></td><td>"+(s.uid||s.login?"":"<button data-l='"+esc(s.roll)+"'>Create login</button> ")+"<button data-r='"+esc(s.roll)+"'>Delete</button>"+"</td></tr>"}).join("")||"<tr><td colspan='7' class='mu'>No students added yet.</td></tr>";
   },function(x){$("rm2").textContent=x.message});
 }
 async function mkLogin(roll){
@@ -407,22 +454,24 @@ async function mkLogin(roll){
   try{await a2.signOut()}catch(e){}
   await db.collection("roster").doc(roll).update({login:true});
 }
-async function addS(roll,name,room){
+async function addS(roll,name,room,college,year){
   roll=roll.toUpperCase().replace(/[\/\s]/g,"");if(!roll||!name)return false;
   var ref=db.collection("roster").doc(roll),e=await ref.get();
   if(e.exists&&e.data().uid)return false;
-  await ref.set({name:name,room:room||"",uid:null,login:false});await mkLogin(roll);return true;
+  await ref.set({name:name,room:room||"",college:college||"",year:year||"",uid:null,login:false});await mkLogin(roll);return true;
 }
 $("ra2").onclick=async function(){
-  try{var ok=await addS($("rr").value,$("rn").value.trim(),$("rq").value.trim());$("rm2").textContent=ok?"Added.":"Enter roll no. and name (already-registered students are skipped).";if(ok)$("rr").value=$("rn").value=$("rq").value=""}catch(x){$("rm2").textContent=x.message}
+  if(!$("rc").value||!$("ry").value){$("rm2").textContent="Choose the College and Year first.";return}
+  try{var ok=await addS($("rr").value,$("rn").value.trim(),$("rq").value.trim(),$("rc").value,$("ry").value);$("rm2").textContent=ok?"Added.":"Enter roll no. and name (already-registered students are skipped).";if(ok)$("rr").value=$("rn").value=$("rq").value=""}catch(x){$("rm2").textContent=x.message}
 };
 $("bkb").onclick=async function(){
-  var n=0;try{var L=$("bk").value.split("\n");for(var i=0;i<L.length;i++){var p=L[i].split(",");if(p.length>=2&&await addS(p[0],p[1].trim(),(p[2]||"").trim()))n++}$("rm2").textContent="Added "+n+" students.";$("bk").value=""}catch(x){$("rm2").textContent=x.message}
+  if(!$("rc").value||!$("ry").value){$("rm2").textContent="Choose the College and Year first.";return}
+  var n=0;try{var L=$("bk").value.split("\n");for(var i=0;i<L.length;i++){var p=L[i].split(",");if(p.length>=2&&await addS(p[0],p[1].trim(),(p[2]||"").trim(),$("rc").value,$("ry").value))n++}$("rm2").textContent="Added "+n+" students.";$("bk").value=""}catch(x){$("rm2").textContent=x.message}
 };
 $("rt").onclick=async function(e){
   var l=e.target.getAttribute&&e.target.getAttribute("data-l");
   if(l){try{await mkLogin(l);$("rm2").textContent="Login created for "+l+". Password: 123456"}catch(x){$("rm2").textContent=x.message}return}
-  var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r&&confirm("Remove "+r+" from the list?")){try{await db.collection("roster").doc(r).delete()}catch(x){$("rm2").textContent=x.message}}};
+  var r=e.target.getAttribute&&e.target.getAttribute("data-r");if(r){await delStudent(r)}};
 
 var LG,bd={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
 function pad2(n){return String(n).padStart(2,"0")}
@@ -479,25 +528,26 @@ async function makePdf(file,title,orient,head,rows,small,ctrFrom){
 }
 function dayData(){
   var d=$("dt").value||today(),rows=[];
-  ST.forEach(function(s){var r=RC[s.uid];rows.push([s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r?(r.manual?"manual":r.score):"",s.phone||"",s.contactEmail||"",s.address||""])});
-  return{d:d,title:"Hostel Attendance - "+fdate(d),head:["Register no.","Name","Room","Status","Time","Distance (m)","Match","Mobile","Email","Address"],rows:rows,widths:[14,22,8,10,10,12,8,14,26,36]};
+  FS().forEach(function(s){var r=RC[s.uid];rows.push([s.roll,s.name,s.room||"",s.college||"",s.year||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r?(r.manual?"manual":r.score):"",s.phone||"",s.contactEmail||"",s.address||""])});
+  return{d:d,title:"Hostel Attendance - "+fdate(d)+FL(),head:["Register no.","Name","Room","College","Year","Status","Time","Distance (m)","Match","Mobile","Email","Address"],rows:rows,widths:[14,22,8,13,11,10,10,12,8,14,26,36]};
 }
 async function monthData(){
   var m=$("mo").value||today().slice(0,7),y=+m.slice(0,4),mn=+m.slice(5,7),n=new Date(y,mn,0).getDate(),t=today(),cur=t.slice(0,7),lim=m<cur?n:(m===cur?+t.slice(8,10):0),i;
+  var OK={};FS().forEach(function(s){OK[s.roll]=1});
   var q=await db.collection("attendance").where("date",">=",m+"-01").where("date","<=",m+"-31").get(),P={},byDay={};
-  q.forEach(function(d){var x=d.data(),k=+x.date.slice(8,10);(P[x.roll]=P[x.roll]||{})[k]=1;byDay[k]=(byDay[k]||0)+1});
-  var head=["Register no.","Name","Room"];for(i=1;i<=n;i++)head.push(i);head.push("Present","Absent","% Present");
+  q.forEach(function(d){var x=d.data(),k=+x.date.slice(8,10);if(!OK[x.roll])return;(P[x.roll]=P[x.roll]||{})[k]=1;byDay[k]=(byDay[k]||0)+1});
+  var head=["Register no.","Name","Room","College","Year"];for(i=1;i<=n;i++)head.push(i);head.push("Present","Absent","% Present");
   var rows=[];
-  ST.forEach(function(s){var r=[s.roll,s.name,s.room||""],p=0;for(i=1;i<=n;i++){if(i>lim)r.push("");else if(P[s.roll]&&P[s.roll][i]){r.push("P");p++}else r.push("A")}r.push(p,lim-p,lim?Math.round(p*1000/lim)/10:0);rows.push(r)});
-  var sum=[];for(i=1;i<=lim;i++)sum.push([fdate(m+"-"+pad2(i)),byDay[i]||0,Math.max(0,ST.length-(byDay[i]||0))]);
-  var w=[14,22,8];for(i=1;i<=n;i++)w.push(4);w.push(8,8,10);
-  return{m:m,head:head,rows:rows,sum:sum,widths:w,label:new Date(y,mn-1,1).toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
+  FS().forEach(function(s){var r=[s.roll,s.name,s.room||"",s.college||"",s.year||""],p=0;for(i=1;i<=n;i++){if(i>lim)r.push("");else if(P[s.roll]&&P[s.roll][i]){r.push("P");p++}else r.push("A")}r.push(p,lim-p,lim?Math.round(p*1000/lim)/10:0);rows.push(r)});
+  var sum=[];for(i=1;i<=lim;i++)sum.push([fdate(m+"-"+pad2(i)),byDay[i]||0,Math.max(0,FS().length-(byDay[i]||0))]);
+  var w=[14,22,8,13,11];for(i=1;i<=n;i++)w.push(4);w.push(8,8,10);
+  return{m:m,head:head,rows:rows,sum:sum,widths:w,label:new Date(y,mn-1,1).toLocaleDateString("en-GB",{month:"long",year:"numeric"})+FL()};
 }
-$("dx").onclick=async function(){try{var D=dayData();await makeX("attendance-"+D.d+".xlsx",[{name:"Day "+D.d,title:D.title,head:D.head,rows:D.rows,widths:D.widths,ctr:[2,3,4,5,6]}])}catch(x){oops(x)}};
-$("dp").onclick=async function(){try{var D=dayData();await makePdf("attendance-"+D.d+".pdf",D.title,"portrait",D.head.slice(0,8),D.rows.map(function(r){return r.slice(0,8)}),false,3)}catch(x){oops(x)}};
-$("mx").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData(),c=[],i;for(i=2;i<M.head.length;i++)c.push(i);
+$("dx").onclick=async function(){try{var D=dayData();await makeX("attendance-"+D.d+".xlsx",[{name:"Day "+D.d,title:D.title,head:D.head,rows:D.rows,widths:D.widths,ctr:[2,3,4,5,6,7,8,9]}])}catch(x){oops(x)}};
+$("dp").onclick=async function(){try{var D=dayData();await makePdf("attendance-"+D.d+".pdf",D.title,"portrait",D.head.slice(0,10),D.rows.map(function(r){return r.slice(0,10)}),false,5)}catch(x){oops(x)}};
+$("mx").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData(),c=[],i;for(i=3;i<M.head.length;i++)c.push(i);
   await makeX("attendance-"+M.m+".xlsx",[{name:"Monthly",title:"Monthly Attendance - "+M.label,head:M.head,rows:M.rows,widths:M.widths,ctr:c},{name:"Daily summary",title:"Daily Summary - "+M.label,head:["Date","Present","Absent"],rows:M.sum,widths:[14,10,10],ctr:[1,2]}]);$("wm").textContent="Month Excel downloaded."}catch(x){oops(x)}};
-$("mp").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData();await makePdf("attendance-"+M.m+".pdf","Monthly Attendance - "+M.label,"landscape",M.head.map(String),M.rows,true,2);$("wm").textContent="Month PDF downloaded."}catch(x){oops(x)}};
+$("mp").onclick=async function(){try{$("wm").textContent="Preparing month report…";var M=await monthData();await makePdf("attendance-"+M.m+".pdf","Monthly Attendance - "+M.label,"landscape",M.head.map(String),M.rows,true,3);$("wm").textContent="Month PDF downloaded."}catch(x){oops(x)}};
 $("csv").onclick=function(){
   var d=$("dt").value||today(),rows=[["Date","Roll","Name","Room","Status","Time","Distance_m","Match"]];
   ST.forEach(function(s){var r=RC[s.uid];rows.push([d,s.roll,s.name,s.room||"",r?"Present":"Absent",r?r.time:"",r&&!r.manual?r.dist:"",r&&!r.manual?r.score:""])});
